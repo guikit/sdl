@@ -453,12 +453,14 @@ bool SdlPlatformWindow::Create(
 
     if (!m_desc.iconPixels.Empty()) {
         SetWindowIcon(m_desc.iconPixels);
-    } else if (const auto iconAsset = Assets::Find("assets/guikit-icon-inter850-1024.png"); iconAsset && !iconAsset->Empty()) {
-        keel::u32 iconW = 0u;
-        keel::u32 iconH = 0u;
-        keel::Array<keel::u32> rgba;
-        if (DecodeImageFromMemory(iconAsset->Bytes(), iconW, iconH, rgba) && iconW > 0u && iconH > 0u) {
-            SetWindowIcon(PixelRef(rgba.as_ref(), iconW, iconH));
+    } else if (m_desc.useDefaultIcon) {
+        if (const auto iconAsset = Assets::Find("assets/guikit-icon-inter850-1024.png"); iconAsset && !iconAsset->Empty()) {
+            keel::u32 iconW = 0u;
+            keel::u32 iconH = 0u;
+            keel::Array<keel::u32> rgba;
+            if (DecodeImageFromMemory(iconAsset->Bytes(), iconW, iconH, rgba) && iconW > 0u && iconH > 0u) {
+                SetWindowIcon(PixelRef(rgba.as_ref(), iconW, iconH));
+            }
         }
     }
 
