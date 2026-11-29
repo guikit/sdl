@@ -20,10 +20,10 @@ int main(int /*argc*/, char* /*argv*/[]) {
             .height = guikit::SizeMode::Stretch
         })) {
             if (auto card = guikit::Card(ui, {
-                .minWidth = 420.0f,
-                .width = guikit::SizeMode::Fit,
                 .gap = 12.0f,
-                .padding = guikit::Padding::All(20.0f)
+                .padding = guikit::Padding::All(20.0f),
+                .width = guikit::SizeMode::Fit,
+                .minWidth = 420.0f
             })) {
                 guikit::Heading(ui, {
                     .label = "Mission Control",
