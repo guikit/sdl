@@ -75,6 +75,7 @@ public:
     void OpenUrl(keel::StringRef url) const noexcept override;
 
     void SetTitle(keel::StringRef title) noexcept override;
+    void SetWindowIcon(PixelRef pixels) noexcept override;
     void Minimize() noexcept override;
     void Maximize() noexcept override;
     void Restore() noexcept override;
@@ -152,8 +153,9 @@ private:
     keel::u64 m_lastEmscriptenRenderTimeNs{0};
     keel::Function<bool()> m_emscriptenStepFn;
 
-    keel::StaticArray<SDL_Cursor*, 9> m_cursors{};
+    keel::StaticArray<SDL_Cursor*, kCursorTypeCount> m_cursors{};
     CursorType m_activeCursor = CursorType::Default;
+    bool m_cursorHidden = false;
 
     bool m_textInputActive = false;
     Rect m_lastImeCaretPx{};

@@ -1,6 +1,7 @@
 #include "guikit/backend/sdl_platform_window.hpp"
 #include "guikit/backend/sdl_canvas.hpp"
 #include "guikit/context.hpp"
+#include "guikit/core/assets.hpp"
 #include <SDL3/SDL.h>
 
 #if defined(_WIN32)
@@ -450,6 +451,17 @@ bool SdlPlatformWindow::Create(
     m_lastImeCaretPx = {};
     m_pendingDropFiles.clear();
 
+    if (!m_desc.iconPixels.Empty()) {
+        SetWindowIcon(m_desc.iconPixels);
+    } else if (const auto iconAsset = Assets::Find("assets/guikit-icon-inter850-1024.png"); iconAsset && !iconAsset->Empty()) {
+        keel::u32 iconW = 0u;
+        keel::u32 iconH = 0u;
+        keel::Array<keel::u32> rgba;
+        if (DecodeImageFromMemory(iconAsset->Bytes(), iconW, iconH, rgba) && iconW > 0u && iconH > 0u) {
+            SetWindowIcon(PixelRef(rgba.as_ref(), iconW, iconH));
+        }
+    }
+
     keel::i32 actualW = m_width;
     keel::i32 actualH = m_height;
     if (SDL_GetWindowSizeInPixels(m_window, &actualW, &actualH) && actualW > 0 && actualH > 0) {
@@ -543,6 +555,10 @@ void SdlPlatformWindow::Destroy() noexcept {
             SDL_DestroyCursor(cur);
             cur = nullptr;
         }
+    }
+    if (m_cursorHidden) {
+        (void)SDL_ShowCursor();
+        m_cursorHidden = false;
     }
     m_activeCursor = CursorType::Default;
     m_boundUi = nullptr;
@@ -753,19 +769,11 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
 
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             m_focused = false;
-            ui.OnTextCompositionEnd();
-            ui.SetKeyModifiers({false, false, false});
             if (m_pressedMouseMask != 0) {
-                for (keel::i32 btn = 1; btn <= 8; ++btn) {
-                    if ((m_pressedMouseMask & (1u << btn)) != 0) {
-                        ui.OnMouseUp(btn);
-                    }
-                }
                 m_pressedMouseMask = 0;
                 SDL_CaptureMouse(false);
             }
-            ui.InvalidateAll();
-            ui.RequestRepaint(2);
+            ui.OnFocusLost();
             break;
 
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -791,13 +799,21 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
             ui.SetKeyModifiers({
                 .ctrl  = (mod & SDL_KMOD_CTRL) != 0,
                 .shift = (mod & SDL_KMOD_SHIFT) != 0,
-                .alt   = (mod & SDL_KMOD_ALT) != 0
+                .alt   = (mod & SDL_KMOD_ALT) != 0,
+                .super = (mod & SDL_KMOD_GUI) != 0
             });
             if (event.button.button >= 1 && event.button.button <= 8) {
                 m_pressedMouseMask |= (1u << event.button.button);
                 SDL_CaptureMouse(true);
             }
-            ui.OnMouseDown(event.button.button);
+            switch (event.button.button) {
+                case SDL_BUTTON_LEFT:   ui.OnMouseDown(MouseButton::Left); break;
+                case SDL_BUTTON_MIDDLE: ui.OnMouseDown(MouseButton::Middle); break;
+                case SDL_BUTTON_RIGHT:  ui.OnMouseDown(MouseButton::Right); break;
+                case SDL_BUTTON_X1:     ui.OnMouseDown(MouseButton::Back); break;
+                case SDL_BUTTON_X2:     ui.OnMouseDown(MouseButton::Forward); break;
+                default: break;
+            }
             break;
         }
 
@@ -809,7 +825,14 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
                     SDL_CaptureMouse(false);
                 }
             }
-            ui.OnMouseUp(event.button.button);
+            switch (event.button.button) {
+                case SDL_BUTTON_LEFT:   ui.OnMouseUp(MouseButton::Left); break;
+                case SDL_BUTTON_MIDDLE: ui.OnMouseUp(MouseButton::Middle); break;
+                case SDL_BUTTON_RIGHT:  ui.OnMouseUp(MouseButton::Right); break;
+                case SDL_BUTTON_X1:     ui.OnMouseUp(MouseButton::Back); break;
+                case SDL_BUTTON_X2:     ui.OnMouseUp(MouseButton::Forward); break;
+                default: break;
+            }
             break;
 
         case SDL_EVENT_MOUSE_WHEEL: {
@@ -818,7 +841,8 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
             ui.SetKeyModifiers({
                 .ctrl  = (mod & SDL_KMOD_CTRL) != 0,
                 .shift = (mod & SDL_KMOD_SHIFT) != 0,
-                .alt   = (mod & SDL_KMOD_ALT) != 0
+                .alt   = (mod & SDL_KMOD_ALT) != 0,
+                .super = (mod & SDL_KMOD_GUI) != 0
             });
             ui.OnMouseWheel(event.wheel.x, event.wheel.y);
             break;
@@ -826,7 +850,7 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
 
         case SDL_EVENT_TEXT_INPUT: {
             const SDL_Keymod mod = SDL_GetModState();
-            if ((mod & SDL_KMOD_CTRL) && !(mod & SDL_KMOD_ALT)) {
+            if (((mod & SDL_KMOD_CTRL) && !(mod & SDL_KMOD_ALT)) || (mod & SDL_KMOD_GUI)) {
                 break;
             }
             ui.OnTextInput(event.text.text);
@@ -871,78 +895,126 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
             }
             break;
 
-        case SDL_EVENT_KEY_UP: {
-            const bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
-            const bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
-            const bool alt = (event.key.mod & SDL_KMOD_ALT) != 0;
-            ui.SetKeyModifiers({ctrl, shift, alt});
-            break;
-        }
-
+        case SDL_EVENT_KEY_UP:
         case SDL_EVENT_KEY_DOWN: {
-            const bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
-            const bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
-            const bool alt = (event.key.mod & SDL_KMOD_ALT) != 0;
-            const KeyModifiers mods{ctrl, shift, alt};
+            const KeyModifiers mods{
+                .ctrl  = (event.key.mod & SDL_KMOD_CTRL) != 0,
+                .shift = (event.key.mod & SDL_KMOD_SHIFT) != 0,
+                .alt   = (event.key.mod & SDL_KMOD_ALT) != 0,
+                .super = (event.key.mod & SDL_KMOD_GUI) != 0
+            };
             ui.SetKeyModifiers(mods);
-
-            if (m_desc.debugShortcuts) {
-                if ((ctrl && shift && event.key.key == SDLK_C) || (ctrl && event.key.key == SDLK_I)) {
-                    ui.SetInspectMode(!ui.IsInspectMode());
-                    break;
-                }
-                if (ctrl && event.key.key == SDLK_B) {
-                    ui.SetDebugBounds(!ui.IsDebugBounds());
-                    break;
-                }
-            }
 
             Key key = Key::None;
             switch (event.key.key) {
-                case SDLK_BACKSPACE: key = Key::Backspace; break;
-                case SDLK_DELETE:    key = Key::Delete; break;
-                case SDLK_RETURN:
-                case SDLK_KP_ENTER:  key = Key::Enter; break;
-                case SDLK_ESCAPE:    key = Key::Escape; break;
-                case SDLK_TAB:       key = Key::Tab; break;
-                case SDLK_SPACE:     key = Key::Space; break;
-                case SDLK_LEFT:      key = Key::Left; break;
-                case SDLK_RIGHT:     key = Key::Right; break;
-                case SDLK_UP:        key = Key::Up; break;
-                case SDLK_DOWN:      key = Key::Down; break;
-                case SDLK_HOME:      key = Key::Home; break;
-                case SDLK_END:       key = Key::End; break;
-                case SDLK_PAGEUP:    key = Key::PageUp; break;
-                case SDLK_PAGEDOWN:  key = Key::PageDown; break;
-                case SDLK_A:         if (ctrl) key = Key::A; break;
-                case SDLK_C:         if (ctrl) key = Key::C; break;
-                case SDLK_D:         if (ctrl) key = Key::D; break;
-                case SDLK_F:         if (ctrl) key = Key::F; break;
-                case SDLK_G:         if (ctrl) key = Key::G; break;
-                case SDLK_H:         if (ctrl) key = Key::H; break;
-                case SDLK_K:         if (ctrl) key = Key::K; break;
-                case SDLK_V:         if (ctrl) key = Key::V; break;
-                case SDLK_X:         if (ctrl) key = Key::X; break;
-                case SDLK_Y:         if (ctrl) key = Key::Y; break;
-                case SDLK_Z:         if (ctrl) key = Key::Z; break;
-                case SDLK_SLASH:
-                case SDLK_KP_DIVIDE: if (ctrl) key = Key::Slash; break;
+                case SDLK_INSERT:       key = Key::Insert; break;
+                case SDLK_BACKSPACE:    key = Key::Backspace; break;
+                case SDLK_DELETE:       key = Key::Delete; break;
+                case SDLK_RETURN:       key = Key::Enter; break;
+                case SDLK_ESCAPE:       key = Key::Escape; break;
+                case SDLK_TAB:          key = Key::Tab; break;
+                case SDLK_SPACE:        key = Key::Space; break;
+                case SDLK_CAPSLOCK:     key = Key::CapsLock; break;
+                case SDLK_PRINTSCREEN:  key = Key::PrintScreen; break;
+                case SDLK_PAUSE:        key = Key::Pause; break;
+
+                case SDLK_LEFT:         key = Key::Left; break;
+                case SDLK_RIGHT:        key = Key::Right; break;
+                case SDLK_UP:           key = Key::Up; break;
+                case SDLK_DOWN:         key = Key::Down; break;
+                case SDLK_HOME:         key = Key::Home; break;
+                case SDLK_END:          key = Key::End; break;
+                case SDLK_PAGEUP:       key = Key::PageUp; break;
+                case SDLK_PAGEDOWN:     key = Key::PageDown; break;
+
+                case SDLK_A: key = Key::A; break;
+                case SDLK_B: key = Key::B; break;
+                case SDLK_C: key = Key::C; break;
+                case SDLK_D: key = Key::D; break;
+                case SDLK_E: key = Key::E; break;
+                case SDLK_F: key = Key::F; break;
+                case SDLK_G: key = Key::G; break;
+                case SDLK_H: key = Key::H; break;
+                case SDLK_I: key = Key::I; break;
+                case SDLK_J: key = Key::J; break;
+                case SDLK_K: key = Key::K; break;
+                case SDLK_L: key = Key::L; break;
+                case SDLK_M: key = Key::M; break;
+                case SDLK_N: key = Key::N; break;
+                case SDLK_O: key = Key::O; break;
+                case SDLK_P: key = Key::P; break;
+                case SDLK_Q: key = Key::Q; break;
+                case SDLK_R: key = Key::R; break;
+                case SDLK_S: key = Key::S; break;
+                case SDLK_T: key = Key::T; break;
+                case SDLK_U: key = Key::U; break;
+                case SDLK_V: key = Key::V; break;
+                case SDLK_W: key = Key::W; break;
+                case SDLK_X: key = Key::X; break;
+                case SDLK_Y: key = Key::Y; break;
+                case SDLK_Z: key = Key::Z; break;
+
+                case SDLK_0: key = Key::Digit0; break;
+                case SDLK_1: key = Key::Digit1; break;
+                case SDLK_2: key = Key::Digit2; break;
+                case SDLK_3: key = Key::Digit3; break;
+                case SDLK_4: key = Key::Digit4; break;
+                case SDLK_5: key = Key::Digit5; break;
+                case SDLK_6: key = Key::Digit6; break;
+                case SDLK_7: key = Key::Digit7; break;
+                case SDLK_8: key = Key::Digit8; break;
+                case SDLK_9: key = Key::Digit9; break;
+
+                case SDLK_KP_0:        key = Key::Numpad0; break;
+                case SDLK_KP_1:        key = Key::Numpad1; break;
+                case SDLK_KP_2:        key = Key::Numpad2; break;
+                case SDLK_KP_3:        key = Key::Numpad3; break;
+                case SDLK_KP_4:        key = Key::Numpad4; break;
+                case SDLK_KP_5:        key = Key::Numpad5; break;
+                case SDLK_KP_6:        key = Key::Numpad6; break;
+                case SDLK_KP_7:        key = Key::Numpad7; break;
+                case SDLK_KP_8:        key = Key::Numpad8; break;
+                case SDLK_KP_9:        key = Key::Numpad9; break;
+                case SDLK_KP_PLUS:     key = Key::NumpadAdd; break;
+                case SDLK_KP_MINUS:    key = Key::NumpadSubtract; break;
+                case SDLK_KP_MULTIPLY: key = Key::NumpadMultiply; break;
+                case SDLK_KP_DIVIDE:   key = Key::NumpadDivide; break;
+                case SDLK_KP_PERIOD:   key = Key::NumpadDecimal; break;
+                case SDLK_KP_ENTER:    key = Key::NumpadEnter; break;
+
+                case SDLK_MINUS:        key = Key::Minus; break;
                 case SDLK_EQUALS:
-                case SDLK_PLUS:
-                case SDLK_KP_PLUS:   if (ctrl) key = Key::Plus; break;
-                case SDLK_MINUS:
-                case SDLK_KP_MINUS:  if (ctrl) key = Key::Minus; break;
-                case SDLK_0:
-                case SDLK_KP_0:      if (ctrl) key = Key::Zero; break;
-                case SDLK_F3:        key = Key::F3; break;
-                case SDLK_F5:        key = Key::F5; break;
-                case SDLK_F9:        key = Key::F9; break;
-                case SDLK_F10:       key = Key::F10; break;
-                case SDLK_F11:       key = Key::F11; break;
+                case SDLK_PLUS:         key = Key::Equal; break;
+                case SDLK_LEFTBRACKET:  key = Key::LeftBracket; break;
+                case SDLK_RIGHTBRACKET: key = Key::RightBracket; break;
+                case SDLK_BACKSLASH:    key = Key::Backslash; break;
+                case SDLK_SEMICOLON:    key = Key::Semicolon; break;
+                case SDLK_APOSTROPHE:   key = Key::Apostrophe; break;
+                case SDLK_GRAVE:        key = Key::Grave; break;
+                case SDLK_COMMA:        key = Key::Comma; break;
+                case SDLK_PERIOD:       key = Key::Period; break;
+                case SDLK_SLASH:        key = Key::Slash; break;
+
+                case SDLK_F1:  key = Key::F1; break;
+                case SDLK_F2:  key = Key::F2; break;
+                case SDLK_F3:  key = Key::F3; break;
+                case SDLK_F4:  key = Key::F4; break;
+                case SDLK_F5:  key = Key::F5; break;
+                case SDLK_F6:  key = Key::F6; break;
+                case SDLK_F7:  key = Key::F7; break;
+                case SDLK_F8:  key = Key::F8; break;
+                case SDLK_F9:  key = Key::F9; break;
+                case SDLK_F10: key = Key::F10; break;
+                case SDLK_F11: key = Key::F11; break;
+                case SDLK_F12: key = Key::F12; break;
                 default: break;
             }
             if (key != Key::None) {
-                ui.OnKeyDown(key, mods);
+                if (event.type == SDL_EVENT_KEY_DOWN) {
+                    ui.OnKeyDown(key, mods);
+                } else {
+                    ui.OnKeyUp(key, mods);
+                }
             }
             break;
         }
@@ -1053,6 +1125,18 @@ void SdlPlatformWindow::SetCursor(CursorType cursor) noexcept {
     }
     m_activeCursor = cursor;
 
+    if (cursor == CursorType::Hidden) {
+        if (!m_cursorHidden) {
+            (void)SDL_HideCursor();
+            m_cursorHidden = true;
+        }
+        return;
+    }
+    if (m_cursorHidden) {
+        (void)SDL_ShowCursor();
+        m_cursorHidden = false;
+    }
+
     const keel::usize idx = keel::min<keel::usize>(keel::as<keel::usize>(cursor), m_cursors.size() - 1);
     if (m_cursors[idx] == nullptr) {
         SDL_SystemCursor sysId = SDL_SYSTEM_CURSOR_DEFAULT;
@@ -1060,12 +1144,23 @@ void SdlPlatformWindow::SetCursor(CursorType cursor) noexcept {
             case CursorType::Default:    sysId = SDL_SYSTEM_CURSOR_DEFAULT; break;
             case CursorType::Pointer:    sysId = SDL_SYSTEM_CURSOR_POINTER; break;
             case CursorType::Text:       sysId = SDL_SYSTEM_CURSOR_TEXT; break;
+            case CursorType::Crosshair:  sysId = SDL_SYSTEM_CURSOR_CROSSHAIR; break;
+            case CursorType::Move:       sysId = SDL_SYSTEM_CURSOR_MOVE; break;
+            case CursorType::Grab:       sysId = SDL_SYSTEM_CURSOR_GRAB; break;
+            case CursorType::Grabbing:   sysId = SDL_SYSTEM_CURSOR_GRABBING; break;
             case CursorType::ResizeEW:   sysId = SDL_SYSTEM_CURSOR_EW_RESIZE; break;
             case CursorType::ResizeNS:   sysId = SDL_SYSTEM_CURSOR_NS_RESIZE; break;
             case CursorType::ResizeNWSE: sysId = SDL_SYSTEM_CURSOR_NWSE_RESIZE; break;
             case CursorType::ResizeNESW: sysId = SDL_SYSTEM_CURSOR_NESW_RESIZE; break;
-            case CursorType::Move:       sysId = SDL_SYSTEM_CURSOR_MOVE; break;
+            case CursorType::ResizeRow:  sysId = SDL_SYSTEM_CURSOR_ROW_RESIZE; break;
+            case CursorType::ResizeCol:  sysId = SDL_SYSTEM_CURSOR_COL_RESIZE; break;
+            case CursorType::Wait:       sysId = SDL_SYSTEM_CURSOR_WAIT; break;
+            case CursorType::Progress:   sysId = SDL_SYSTEM_CURSOR_PROGRESS; break;
             case CursorType::NotAllowed: sysId = SDL_SYSTEM_CURSOR_NOT_ALLOWED; break;
+            case CursorType::ZoomIn:     sysId = SDL_SYSTEM_CURSOR_ZOOM_IN; break;
+            case CursorType::ZoomOut:    sysId = SDL_SYSTEM_CURSOR_ZOOM_OUT; break;
+            case CursorType::Hidden:
+            case CursorType::Count:      sysId = SDL_SYSTEM_CURSOR_DEFAULT; break;
         }
         m_cursors[idx] = SDL_CreateSystemCursor(sysId);
     }
@@ -1123,6 +1218,29 @@ void SdlPlatformWindow::SetTitle(keel::StringRef title) noexcept {
     if (!m_window) return;
     const keel::String titleStr = keel::String::from(title);
     SDL_SetWindowTitle(m_window, titleStr.c_str());
+}
+
+void SdlPlatformWindow::SetWindowIcon(PixelRef pixels) noexcept {
+    if (!m_window || pixels.Empty()) {
+        return;
+    }
+    const keel::i32 w = keel::as<keel::i32>(pixels.Width());
+    const keel::i32 h = keel::as<keel::i32>(pixels.Height());
+    const keel::i32 pitch = keel::as<keel::i32>(pixels.RowStride() * sizeof(keel::u32));
+    if (w <= 0 || h <= 0 || pitch <= 0) {
+        return;
+    }
+    SDL_Surface* surf = SDL_CreateSurfaceFrom(
+        w,
+        h,
+        SDL_PIXELFORMAT_RGBA32,
+        const_cast<keel::u32*>(pixels.Data()),
+        pitch
+    );
+    if (surf != nullptr) {
+        (void)SDL_SetWindowIcon(m_window, surf);
+        SDL_DestroySurface(surf);
+    }
 }
 
 void SdlPlatformWindow::Minimize() noexcept {
