@@ -108,6 +108,9 @@ public:
 
 private:
     void UpdateDisplayMetrics() noexcept;
+    [[nodiscard]] keel::f32 ComputeWindowCoordScale() const noexcept;
+    [[nodiscard]] bool QueryMaxClientWindowSize(keel::i32& outMaxW, keel::i32& outMaxH) const noexcept;
+    void ApplyWindowMinimumSize() noexcept;
     [[nodiscard]] Vec2 ToPhysicalMousePos(keel::f32 x, keel::f32 y) const noexcept {
         return SdlWindowToPhysicalPixels({x, y}, m_windowPixelDensity);
     }

@@ -348,6 +348,59 @@ void SdlPlatformWindow::UpdateDisplayMetrics() noexcept {
     m_windowPixelDensity = pixelDensity;
 }
 
+keel::f32 SdlPlatformWindow::ComputeWindowCoordScale() const noexcept {
+    if (!m_desc.highDpi) {
+        return 1.0f;
+    }
+    const keel::f32 pd = (m_windowPixelDensity > 0.01f) ? m_windowPixelDensity : 1.0f;
+    return keel::max(1.0f, m_dpiScale / pd);
+}
+
+bool SdlPlatformWindow::QueryMaxClientWindowSize(keel::i32& outMaxW, keel::i32& outMaxH) const noexcept {
+#ifndef __EMSCRIPTEN__
+    if (!m_window) {
+        return false;
+    }
+    const SDL_DisplayID dispId = SDL_GetDisplayForWindow(m_window);
+    SDL_Rect usable{};
+    if (dispId == 0 || !SDL_GetDisplayUsableBounds(dispId, &usable) || usable.w <= 0 || usable.h <= 0) {
+        return false;
+    }
+    int top = 0;    // keel-lint: ignore
+    int left = 0;   // keel-lint: ignore
+    int bottom = 0; // keel-lint: ignore
+    int right = 0;  // keel-lint: ignore
+    (void)SDL_GetWindowBordersSize(m_window, &top, &left, &bottom, &right);
+    outMaxW = keel::max(1, usable.w - keel::as<keel::i32>(left + right));
+    outMaxH = keel::max(1, usable.h - keel::as<keel::i32>(top + bottom));
+    return true;
+#else
+    (void)outMaxW;
+    (void)outMaxH;
+    return false;
+#endif
+}
+
+void SdlPlatformWindow::ApplyWindowMinimumSize() noexcept {
+    if (!m_window || m_desc.minWidth <= 0 || m_desc.minHeight <= 0) {
+        return;
+    }
+#ifndef __EMSCRIPTEN__
+    const keel::f32 winCoordScale = ComputeWindowCoordScale();
+    keel::i32 minW = keel::max(1, keel::round_i32(keel::as<keel::f32>(m_desc.minWidth) * winCoordScale));
+    keel::i32 minH = keel::max(1, keel::round_i32(keel::as<keel::f32>(m_desc.minHeight) * winCoordScale));
+    keel::i32 maxClientW = 0;
+    keel::i32 maxClientH = 0;
+    if (QueryMaxClientWindowSize(maxClientW, maxClientH)) {
+        minW = keel::min(minW, maxClientW);
+        minH = keel::min(minH, maxClientH);
+    }
+    SDL_SetWindowMinimumSize(m_window, minW, minH);
+#else
+    SDL_SetWindowMinimumSize(m_window, m_desc.minWidth, m_desc.minHeight);
+#endif
+}
+
 bool SdlPlatformWindow::Create(
     const PlatformWindowDesc& desc,
     Context& ui,
@@ -380,12 +433,11 @@ bool SdlPlatformWindow::Create(
     GetEmscriptenCanvasPhysicalSize(m_width, m_height, m_desc.highDpi);
     const SDL_WindowFlags windowFlags = 0;
 #else
-    SDL_WindowFlags windowFlags = 0;
+    // Create hidden first so DPI-scaled restored size, minimum size, centering, and icon are
+    // applied before showing (and before maximizing, preserving the exact restored `dp` size).
+    SDL_WindowFlags windowFlags = SDL_WINDOW_HIDDEN;
     if (m_desc.resizable) {
         windowFlags |= SDL_WINDOW_RESIZABLE;
-    }
-    if (m_desc.maximized) {
-        windowFlags |= SDL_WINDOW_MAXIMIZED;
     }
     if (m_desc.fullscreen) {
         windowFlags |= SDL_WINDOW_FULLSCREEN;
@@ -419,31 +471,31 @@ bool SdlPlatformWindow::Create(
     UpdateDisplayMetrics();
 
 #ifndef __EMSCRIPTEN__
-    keel::f32 winCoordScale = 1.0f;
-    if (m_desc.highDpi) {
-        const keel::f32 rawPd = SDL_GetWindowPixelDensity(m_window);
-        const keel::f32 pd = (rawPd > 0.01f) ? rawPd : 1.0f;
-        winCoordScale = keel::max(1.0f, m_dpiScale / pd);
-        if (winCoordScale > 1.01f) {
-            SDL_SetWindowSize(
-                m_window,
-                keel::max(1, keel::round_i32(keel::as<keel::f32>(m_desc.width) * winCoordScale)),
-                keel::max(1, keel::round_i32(keel::as<keel::f32>(m_desc.height) * winCoordScale))
-            );
+    ApplyWindowMinimumSize();
+    if (!m_desc.fullscreen) {
+        const keel::f32 winCoordScale = ComputeWindowCoordScale();
+        const keel::i32 minDpW = (m_desc.minWidth > 0) ? m_desc.minWidth : 1;
+        const keel::i32 minDpH = (m_desc.minHeight > 0) ? m_desc.minHeight : 1;
+        const keel::i32 reqDpW = keel::max(m_desc.width, minDpW);
+        const keel::i32 reqDpH = keel::max(m_desc.height, minDpH);
+        keel::i32 targetWinW = keel::max(1, keel::round_i32(keel::as<keel::f32>(reqDpW) * winCoordScale));
+        keel::i32 targetWinH = keel::max(1, keel::round_i32(keel::as<keel::f32>(reqDpH) * winCoordScale));
+        keel::i32 minWinW = keel::max(1, keel::round_i32(keel::as<keel::f32>(minDpW) * winCoordScale));
+        keel::i32 minWinH = keel::max(1, keel::round_i32(keel::as<keel::f32>(minDpH) * winCoordScale));
+
+        keel::i32 maxClientW = 0;
+        keel::i32 maxClientH = 0;
+        if (QueryMaxClientWindowSize(maxClientW, maxClientH)) {
+            minWinW = keel::min(minWinW, maxClientW);
+            minWinH = keel::min(minWinH, maxClientH);
+            targetWinW = keel::clamp(targetWinW, minWinW, maxClientW);
+            targetWinH = keel::clamp(targetWinH, minWinH, maxClientH);
         }
+        SDL_SetWindowSize(m_window, targetWinW, targetWinH);
+        SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
-    if (m_desc.minWidth > 0 && m_desc.minHeight > 0) {
-        SDL_SetWindowMinimumSize(
-            m_window,
-            keel::max(1, keel::round_i32(keel::as<keel::f32>(m_desc.minWidth) * winCoordScale)),
-            keel::max(1, keel::round_i32(keel::as<keel::f32>(m_desc.minHeight) * winCoordScale))
-        );
-    }
-    SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 #else
-    if (m_desc.minWidth > 0 && m_desc.minHeight > 0) {
-        SDL_SetWindowMinimumSize(m_window, m_desc.minWidth, m_desc.minHeight);
-    }
+    ApplyWindowMinimumSize();
     SDL_SetWindowSize(m_window, m_width, m_height);
 #endif
     SDL_SetRenderVSync(m_renderer, m_vsyncEnabled ? 1 : 0);
@@ -463,6 +515,13 @@ bool SdlPlatformWindow::Create(
             }
         }
     }
+
+#ifndef __EMSCRIPTEN__
+    SDL_ShowWindow(m_window);
+    if (m_desc.maximized && !m_desc.fullscreen) {
+        SDL_MaximizeWindow(m_window);
+    }
+#endif
 
     keel::i32 actualW = m_width;
     keel::i32 actualH = m_height;
@@ -765,6 +824,7 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
             UpdateDisplayMetrics();
+            ApplyWindowMinimumSize();
             ui.InvalidateAll();
             ui.RequestRepaint(2);
             break;
