@@ -705,6 +705,9 @@ bool SdlPlatformWindow::LiveResizeEventWatch(void* userdata, SDL_Event* event) {
             self->m_width = event->window.data1;
             self->m_height = event->window.data2;
             self->UpdateDisplayMetrics();
+            if (self->m_pressedMouseMask == 0u) {
+                self->m_boundUi->OnMouseMove({-10000.0f, -10000.0f});
+            }
             self->m_boundUi->InvalidateAll();
             self->m_boundUi->RequestRepaint(3);
             if (self->m_callbacks.onResize) {
@@ -719,6 +722,9 @@ bool SdlPlatformWindow::LiveResizeEventWatch(void* userdata, SDL_Event* event) {
         const keel::u64 nowNs = keel::monotonic_ns();
         const keel::f64 elapsedMs = keel::as<keel::f64>(nowNs - self->m_lastLiveResizeTimeNs) * 1e-6;
         if (elapsedMs >= 16.0 && self->m_callbacks.onLiveResizeRender) {
+            if (self->m_pressedMouseMask == 0u) {
+                self->m_boundUi->OnMouseMove({-10000.0f, -10000.0f});
+            }
             self->m_lastLiveResizeTimeNs = nowNs;
             self->m_isLiveResizeFrame = true;
             self->m_callbacks.onLiveResizeRender();
@@ -788,6 +794,12 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
                 if (m_callbacks.onResize) {
                     m_callbacks.onResize(m_width, m_height);
                 }
+            }
+            break;
+
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            if (m_pressedMouseMask == 0u) {
+                ui.OnMouseMove({-10000.0f, -10000.0f});
             }
             break;
 
