@@ -2310,10 +2310,11 @@ bool ThorCanvas::CaptureRegion(Rect rect, keel::Array<keel::u32>& outPixels, kee
 
     outW = keel::as<keel::u32>(w);
     outH = keel::as<keel::u32>(h);
-    keel::usize totalPx = 0;
-    if (!keel::checked_mul(keel::as<keel::usize>(outW), keel::as<keel::usize>(outH), totalPx)) {
+    const auto totalPxOpt = keel::checked_mul(keel::as<keel::usize>(outW), keel::as<keel::usize>(outH));
+    if (!totalPxOpt) {
         return false;
     }
+    const keel::usize totalPx = *totalPxOpt;
     outPixels.resize(totalPx);
     for (keel::i32 row = 0; row < h; ++row) {
         keel::mem_copy(
@@ -2455,10 +2456,11 @@ bool DecodeThorImageFromMemory(
 
         outWidth = srcW;
         outHeight = srcH;
-        keel::usize totalPx = 0;
-        if (!keel::checked_mul(keel::as<keel::usize>(srcW), keel::as<keel::usize>(srcH), totalPx)) {
+        const auto totalPxOpt = keel::checked_mul(keel::as<keel::usize>(srcW), keel::as<keel::usize>(srcH));
+        if (!totalPxOpt) {
             return false;
         }
+        const keel::usize totalPx = *totalPxOpt;
         outRgbaPixels.resize(totalPx);
         const keel::u8* srcBuf = decodedBytes.ptr;
 
