@@ -11,6 +11,7 @@ option(GUIKIT_BUILD_BACKEND_SDL3 "Build GuiKit SDL3 + OpenGL ES3/WebGL2 backend"
 option(GUIKIT_SDL_BUILD_EXAMPLES "Build GuiKit SDL minimal example application" ${PROJECT_IS_TOP_LEVEL})
 option(GUIKIT_SDL_BUILD_TESTS "Build GuiKit SDL/ThorVG unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(GUIKIT_SDL_INSTALL "Enable CMake install targets for guikit_sdl" ${PROJECT_IS_TOP_LEVEL})
+option(GUIKIT_SDL_PREFER_COMPOSITOR_GPU "Keep OpenGL UI context on the DWM compositor GPU on Windows hybrid laptops" ON)
 
 if (GUIKIT_SDL_BUILD_TESTS)
     enable_testing()
@@ -122,11 +123,19 @@ if (GUIKIT_BUILD_BACKEND_SDL3)
         find_package(SDL3 REQUIRED CONFIG)
     endif()
 
-    add_library(guikit_backend_sdl3 STATIC
+    set(GUIKIT_SDL3_SOURCES
         src/guikit/backend/sdl_platform_window.cpp
         src/guikit/backend/sdl_canvas.cpp
         src/guikit/backend/sdl_gl_shader_engine.cpp
     )
+    if (WIN32 AND GUIKIT_SDL_PREFER_COMPOSITOR_GPU)
+        list(APPEND GUIKIT_SDL3_SOURCES
+            src/guikit/backend/win32_gpu_hint_nv.cpp
+            src/guikit/backend/win32_gpu_hint_amd.cpp
+        )
+    endif()
+
+    add_library(guikit_backend_sdl3 STATIC ${GUIKIT_SDL3_SOURCES})
     add_library(guikit::backend_sdl3 ALIAS guikit_backend_sdl3)
     set_target_properties(guikit_backend_sdl3 PROPERTIES EXPORT_NAME backend_sdl3)
 
@@ -136,6 +145,19 @@ if (GUIKIT_BUILD_BACKEND_SDL3)
         $<INSTALL_INTERFACE:include>
     )
     target_compile_definitions(guikit_backend_sdl3 PUBLIC GUIKIT_HAS_BACKEND_SDL3=1)
+    if (WIN32 AND GUIKIT_SDL_PREFER_COMPOSITOR_GPU)
+        if (MSVC)
+            target_link_options(guikit_backend_sdl3 INTERFACE
+                "/EXPORT:NvOptimusEnablement,DATA"
+                "/EXPORT:AmdPowerXpressRequestHighPerformance,DATA"
+            )
+        elseif (MINGW)
+            target_link_options(guikit_backend_sdl3 INTERFACE
+                "LINKER:-u,NvOptimusEnablement"
+                "LINKER:-u,AmdPowerXpressRequestHighPerformance"
+            )
+        endif()
+    endif()
     if (TARGET SDL3::SDL3-static)
         target_link_libraries(guikit_backend_sdl3 PUBLIC guikit::core PRIVATE SDL3::SDL3-static)
     else()

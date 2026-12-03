@@ -10,10 +10,6 @@
 
 #ifdef _WIN32
 #define GUIKIT_GL_APIENTRY __stdcall
-extern "C" {
-__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;         // keel-lint: ignore
-__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;           // keel-lint: ignore
-}
 #else
 #define GUIKIT_GL_APIENTRY
 #endif
