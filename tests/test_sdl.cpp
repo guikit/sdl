@@ -1,6 +1,5 @@
 #include "guikit/sdl.hpp"
 
-#include <cstring>
 #include "guikit/core/assets.hpp"
 #include "keel/keel.h"
 #include "keel/math.h"

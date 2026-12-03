@@ -4,7 +4,6 @@
 #include "keel/time.h"
 
 #include <SDL3/SDL.h>
-#include <cstring>
 #if defined(__GLIBC__)
 #include <malloc.h>
 #endif

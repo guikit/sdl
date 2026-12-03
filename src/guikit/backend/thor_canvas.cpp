@@ -7,8 +7,6 @@
 #else
 #define GUIKIT_HAS_TEXT_RASTERIZER 0
 #endif
-#include <cstdlib>
-#include <cstring>
 #include "guikit/core/assets.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/style/tokens.hpp"
@@ -20,6 +18,7 @@
 #include "keel/utf8.h"
 #include "thorvg.h"
 #if __has_include("tvgLodePng.h")
+#include <cstdlib> // keel-lint: ignore
 #include "tvgLodePng.h"
 #define GUIKIT_THORVG_HAS_INTERNAL_LODEPNG 1
 #endif
@@ -2395,7 +2394,7 @@ struct MallocBytesGuard {
     keel::u8* ptr{nullptr};
     explicit MallocBytesGuard(keel::u8* p) noexcept : ptr(p) {}
     ~MallocBytesGuard() noexcept {
-        if (ptr) std::free(ptr);
+        if (ptr) std::free(ptr); // keel-lint: ignore
     }
     MallocBytesGuard(const MallocBytesGuard&) = delete;
     MallocBytesGuard& operator=(const MallocBytesGuard&) = delete;

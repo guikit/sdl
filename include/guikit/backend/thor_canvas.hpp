@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstring>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/backend/vector_backend.hpp"
 #include "keel/array.h"
