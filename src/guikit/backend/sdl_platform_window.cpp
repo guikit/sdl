@@ -411,7 +411,7 @@ bool SdlPlatformWindow::Create(
     m_desc = desc;
     m_callbacks = keel::move(callbacks);
     m_boundUi = &ui;
-    m_attachedCanvas = nullptr;
+    m_attachedSdlCanvas = nullptr;
     m_width = keel::max(1, desc.width);
     m_height = keel::max(1, desc.height);
     m_vsyncEnabled = desc.vsync;
@@ -578,10 +578,7 @@ void SdlPlatformWindow::Destroy() noexcept {
 
     m_gpuShaderEngine.Shutdown();
 
-    if (auto* sdlCanvas = dynamic_cast<SdlCanvas*>(m_attachedCanvas); sdlCanvas != nullptr) {
-        sdlCanvas->SetRenderer(nullptr);
-    }
-    m_attachedCanvas = nullptr;
+    DetachCanvas();
 
     if (m_screenTexture != nullptr) {
         SDL_DestroyTexture(m_screenTexture);
@@ -622,7 +619,10 @@ void SdlPlatformWindow::Destroy() noexcept {
         m_cursorHidden = false;
     }
     m_activeCursor = CursorType::Default;
-    m_boundUi = nullptr;
+    if (m_boundUi != nullptr) {
+        m_boundUi->SetClipboardCallbacks({}, {});
+        m_boundUi = nullptr;
+    }
 
     if (m_sdlVideoInitialized) {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -638,11 +638,18 @@ keel::UniquePtr<ICanvas> SdlPlatformWindow::CreateDefaultCanvas() {
 }
 
 void SdlPlatformWindow::AttachCanvas(ICanvas& canvas) noexcept {
-    m_attachedCanvas = &canvas;
-    if (auto* sdlCanvas = dynamic_cast<SdlCanvas*>(&canvas); sdlCanvas != nullptr) {
-        sdlCanvas->SetRenderer(m_renderer);
+    m_attachedSdlCanvas = dynamic_cast<SdlCanvas*>(&canvas);
+    if (m_attachedSdlCanvas != nullptr) {
+        m_attachedSdlCanvas->SetRenderer(m_renderer);
     }
     canvas.SetGpuShadersEnabled(m_gpuShadersEnabled);
+}
+
+void SdlPlatformWindow::DetachCanvas() noexcept {
+    if (m_attachedSdlCanvas != nullptr) {
+        m_attachedSdlCanvas->SetRenderer(nullptr);
+        m_attachedSdlCanvas = nullptr;
+    }
 }
 
 bool SdlPlatformWindow::UsesMainLoopCallback() const noexcept {

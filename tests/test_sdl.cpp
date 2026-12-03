@@ -19,6 +19,12 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef DrawText
+#undef DrawText
+#endif
+#ifdef CreateWindow
+#undef CreateWindow
+#endif
 #endif
 
 static keel::i32 g_failures = 0;
@@ -386,6 +392,28 @@ void TestSdlBackendAndDpiMapping() {
         CHECK(!fallbackCanvas->UsesCpuFramebuffer());
         CHECK(fallbackCanvas->GetBackendName() == "SDL3 (Direct GPU)");
     }
+
+    // 4. Regression for guikit#2: DetachCanvas before freeing SdlCanvas / ThorCanvas (0xDD poison check + MainWindow::Shutdown)
+    {
+        alignas(SdlCanvas) keel::u8 rawSdlCanvas[sizeof(SdlCanvas)];
+        auto* sc = new (rawSdlCanvas) SdlCanvas(nullptr);
+        sdlWin.AttachCanvas(*sc);
+        sdlWin.DetachCanvas();
+        sc->~SdlCanvas();
+        keel::mem_set(rawSdlCanvas, 0xDD, sizeof(rawSdlCanvas));
+        sdlWin.Destroy(); // Must not dereference freed/poisoned canvas memory!
+    }
+    {
+        MainWindow mwSdl(
+            MainWindowConfig{.title = "Issue2 SdlCanvas Test", .width = 320, .height = 200, .vsync = false},
+            CreateSdlPlatformWindow()
+        );
+        if (mwSdl.Initialize()) {
+            (void)mwSdl.StepFrame();
+            mwSdl.Shutdown();
+        }
+    }
+
 #if defined(GUIKIT_HAS_BACKEND_THORVG) && GUIKIT_HAS_BACKEND_THORVG
     RegisterThorVectorBackend();
     CHECK(HasDefaultVectorCanvasFactory());
@@ -393,6 +421,25 @@ void TestSdlBackendAndDpiMapping() {
         auto vecCanvas = sdlWin.CreateDefaultCanvas();
         CHECK(vecCanvas != nullptr);
         CHECK(vecCanvas->UsesCpuFramebuffer());
+    }
+    {
+        alignas(ThorCanvas) keel::u8 rawThorCanvas[sizeof(ThorCanvas)];
+        auto* tc = new (rawThorCanvas) ThorCanvas(false);
+        sdlWin.AttachCanvas(*tc);
+        sdlWin.DetachCanvas();
+        tc->~ThorCanvas();
+        keel::mem_set(rawThorCanvas, 0xDD, sizeof(rawThorCanvas));
+        sdlWin.Destroy(); // Must not dereference freed/poisoned canvas memory!
+    }
+    {
+        MainWindow mwThor(
+            MainWindowConfig{.title = "Issue2 ThorCanvas Test", .width = 320, .height = 200, .vsync = false},
+            CreateSdlPlatformWindow()
+        );
+        if (mwThor.Initialize()) {
+            (void)mwThor.StepFrame();
+            mwThor.Shutdown();
+        }
     }
 #endif
 }

@@ -15,6 +15,8 @@ union SDL_Event;
 
 namespace guikit {
 
+class SdlCanvas;
+
 /// Queries the physical pixel density of the display hosting `window` in pixels per millimeter (px/mm).
 [[nodiscard]] keel::f32 QueryDisplayPixelsPerMm(SDL_Window* window = nullptr) noexcept;
 
@@ -43,6 +45,7 @@ public:
 
     [[nodiscard]] keel::UniquePtr<ICanvas> CreateDefaultCanvas() override;
     void AttachCanvas(ICanvas& canvas) noexcept override;
+    void DetachCanvas() noexcept override;
     void BeginFrameTarget(ICanvas& canvas, Context& ui) override;
     void PresentCpuFramebuffer(
         const keel::u32* pixels,
@@ -124,7 +127,7 @@ private:
     PlatformWindowDesc m_desc{};
     WindowHostCallbacks m_callbacks{};
     Context* m_boundUi = nullptr;
-    ICanvas* m_attachedCanvas = nullptr;
+    SdlCanvas* m_attachedSdlCanvas = nullptr;
 
     bool m_sdlVideoInitialized = false;
     bool m_eventWatchInstalled = false;
