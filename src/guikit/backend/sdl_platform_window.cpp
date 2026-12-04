@@ -1482,7 +1482,7 @@ struct SdlDialogRequest {
     keel::String defaultLoc;
     bool isSync{false};
     SDL_AtomicInt syncDone{0};
-    FileDialogResult* syncOut{nullptr};
+    FileDialogResult syncResult{};
     void* retainedDialogState{nullptr};
     void (*enqueueAndRelease)(void* state, FileDialogResult res, keel::Function<void(FileDialogResult)> onDone){nullptr};
 };
@@ -1492,7 +1492,6 @@ void SDLCALL OnSdlFileDialogFinished(void* userdata, const char* const* filelist
     if (!req) return;
 
     FileDialogResult res{};
-    res.supported = true;
     if (filelist != nullptr) {
         for (keel::usize i = 0u; filelist[i] != nullptr; ++i) {
             if (filelist[i][0] != '\0') {
@@ -1503,9 +1502,7 @@ void SDLCALL OnSdlFileDialogFinished(void* userdata, const char* const* filelist
     }
 
     if (req->isSync) {
-        if (req->syncOut) {
-            *(req->syncOut) = keel::move(res);
-        }
+        req->syncResult = keel::move(res);
         SDL_SetAtomicInt(&req->syncDone, 1);
         return; // Sync caller deletes `req` after observing syncDone == 1
     }
@@ -1609,11 +1606,8 @@ FileDialogResult SdlPlatformWindow::ShowFileDialog(const FileDialogOptions& opts
     if (!m_window) {
         return FileDialogResult{.accepted = false, .supported = false, .paths = {}};
     }
-    FileDialogResult out{};
-    out.supported = true;
     auto* req = new SdlDialogRequest{};
     req->isSync = true;
-    req->syncOut = &out;
     SDL_SetAtomicInt(&req->syncDone, 0);
 
     LaunchSdlFileDialog(m_window, opts, req);
@@ -1623,6 +1617,7 @@ FileDialogResult SdlPlatformWindow::ShowFileDialog(const FileDialogOptions& opts
         SDL_PumpEvents();
         SDL_Delay(8u);
     }
+    FileDialogResult out = keel::move(req->syncResult);
     delete req;
     if (m_pressedMouseMask != 0u) {
         m_pressedMouseMask = 0u;

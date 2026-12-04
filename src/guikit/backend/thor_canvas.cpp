@@ -80,6 +80,7 @@ struct ScopedCStr {
             inlineBuf[sv.size()] = '\0';
             ptr = inlineBuf;
         } else {
+            inlineBuf[0] = '\0';
             heapFallback = keel::String::from(sv);
             ptr = heapFallback.c_str();
         }
