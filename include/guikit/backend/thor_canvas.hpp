@@ -5,6 +5,7 @@
 #include "keel/array.h"
 #include "keel/hash_map.h"
 #include "keel/lru_cache.h"
+#include "keel/smart_ptr.h"
 #include "keel/string.h"
 
 namespace tvg {
@@ -209,13 +210,13 @@ private:
     void FlushCanvas();
     void SyncViewportClip();
 
-    tvg::SwCanvas* m_canvas{nullptr};
-    tvg::SwCanvas* m_stampCanvas{nullptr};
+    keel::UniquePtr<tvg::SwCanvas> m_canvas{};
+    keel::UniquePtr<tvg::SwCanvas> m_stampCanvas{};
     keel::Array<keel::u32> m_stampScratch;
     keel::Array<keel::u8> m_subpixelRowScratch;
     keel::Array<keel::u8> m_filteredMaskScratch;
     TextRenderSettings m_textSettings{};
-    [[maybe_unused]] TextEngine* m_ftEngine{nullptr};
+    [[maybe_unused]] keel::UniquePtr<TextEngine> m_ftEngine{};
     tvg::Text* m_measureText{nullptr};
     keel::u32* m_targetBuffer{nullptr};
     keel::u32 m_width{0};

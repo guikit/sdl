@@ -130,6 +130,16 @@ keel::Mutex& GetThorVgLifecycleMutex() noexcept {
     return s_mtx;
 }
 
+template <typename T>
+[[nodiscard]] keel::UniquePtr<T> WrapTvg(T* ptr) noexcept {
+    return keel::UniquePtr<T>::from_raw(
+        ptr,
+        +[](void* raw, keel::Allocator*) noexcept {
+            delete static_cast<T*>(raw); // keel-lint: ignore
+        }
+    );
+}
+
 } // namespace
 
 ThorCanvas::ThorCanvas(bool loadDefaultFonts) {
@@ -139,13 +149,12 @@ ThorCanvas::ThorCanvas(bool loadDefaultFonts) {
     {
         keel::LockGuard<keel::Mutex> lk(GetThorVgLifecycleMutex());
         tvg::Initializer::init(0);
-        m_canvas = tvg::SwCanvas::gen(tvg::EngineOption::None);
+        m_canvas = WrapTvg(tvg::SwCanvas::gen(tvg::EngineOption::None));
     }
 #if GUIKIT_HAS_TEXT_RASTERIZER
-    m_ftEngine = new TextEngine();
+    m_ftEngine = keel::make_unique<TextEngine>();
     if (!m_ftEngine->IsAvailable()) {
-        delete m_ftEngine;
-        m_ftEngine = nullptr;
+        m_ftEngine.reset();
     }
 #endif
 
@@ -187,8 +196,7 @@ ThorCanvas::ThorCanvas(bool loadDefaultFonts) {
 
 ThorCanvas::~ThorCanvas() {
 #if GUIKIT_HAS_TEXT_RASTERIZER
-    delete m_ftEngine;
-    m_ftEngine = nullptr;
+    m_ftEngine.reset();
 #endif
     {
         keel::LockGuard<keel::Mutex> lk(GetThorVgLifecycleMutex());
@@ -198,13 +206,11 @@ ThorCanvas::~ThorCanvas() {
         }
         if (m_stampCanvas) {
             m_stampCanvas->sync();
-            delete m_stampCanvas;
-            m_stampCanvas = nullptr;
+            m_stampCanvas.reset();
         }
         if (m_canvas) {
             m_canvas->sync();
-            delete m_canvas;
-            m_canvas = nullptr;
+            m_canvas.reset();
         }
         tvg::Initializer::term();
     }
@@ -988,7 +994,7 @@ const ThorCanvas::TextMaskEntry& ThorCanvas::ResolveTextMask(
     const keel::i32 rasterW = effSubpixel ? (bufW * 3) : bufW;
 
     if (!m_stampCanvas) {
-        m_stampCanvas = tvg::SwCanvas::gen(tvg::EngineOption::None);
+        m_stampCanvas = WrapTvg(tvg::SwCanvas::gen(tvg::EngineOption::None));
     }
 
     m_stampScratch.assign(keel::as<keel::usize>(rasterW) * keel::as<keel::usize>(bufH), 0u);
@@ -1191,7 +1197,7 @@ const ThorCanvas::ShapeStampEntry& ThorCanvas::ResolveShapeStamp(
     const keel::i32 bufH = keel::clamp(keel::ceil_i32(h + subY) + pad * 2, 4, 256);
 
     if (!m_stampCanvas) {
-        m_stampCanvas = tvg::SwCanvas::gen(tvg::EngineOption::None);
+        m_stampCanvas = WrapTvg(tvg::SwCanvas::gen(tvg::EngineOption::None));
     }
 
     m_stampScratch.assign(keel::as<keel::usize>(bufW) * keel::as<keel::usize>(bufH), 0u);
@@ -1805,7 +1811,7 @@ ThorCanvas::ImageCacheEntry& ThorCanvas::ResolveImageEntry(keel::StringRef sourc
     ImageCacheEntry entry{};
     const keel::StringRef trimmed = source.trim_left();
 
-    auto* probe = tvg::Picture::gen();
+    auto probe = WrapTvg(tvg::Picture::gen());
     if (trimmed.starts_with("<svg") || trimmed.starts_with("<?xml")) {
         entry.isInlineSvg = true;
         entry.resolvedDataOrPath.assign(trimmed);
@@ -1859,8 +1865,6 @@ ThorCanvas::ImageCacheEntry& ThorCanvas::ResolveImageEntry(keel::StringRef sourc
             }
         }
     }
-    delete probe;
-
     return m_imageCache.get_or_insert(keel::String::from(source), keel::move(entry));
 }
 
@@ -1935,12 +1939,12 @@ bool ThorCanvas::DrawImage(
             }
 
             if (!m_stampCanvas) {
-                m_stampCanvas = tvg::SwCanvas::gen(tvg::EngineOption::None);
+                m_stampCanvas = WrapTvg(tvg::SwCanvas::gen(tvg::EngineOption::None));
             }
             entry.cachedPixels.assign(keel::as<keel::usize>(cacheW) * keel::as<keel::usize>(cacheH), 0u);
             m_stampCanvas->target(entry.cachedPixels.data(), cacheW, cacheW, cacheH, tvg::ColorSpace::ABGR8888);
 
-            auto* pic = tvg::Picture::gen();
+            auto pic = WrapTvg(tvg::Picture::gen());
             tvg::Result res = tvg::Result::InvalidArguments;
             if (entry.isInlineSvg) {
                 res = pic->load(entry.resolvedDataOrPath.data(),
@@ -1960,7 +1964,7 @@ bool ThorCanvas::DrawImage(
             }
             if (res == tvg::Result::Success) {
                 pic->size(keel::as<keel::f32>(cacheW), keel::as<keel::f32>(cacheH));
-                m_stampCanvas->add(pic);
+                m_stampCanvas->add(pic.release());
                 m_stampCanvas->draw(false);
                 m_stampCanvas->sync();
                 m_stampCanvas->remove();
@@ -1970,16 +1974,14 @@ bool ThorCanvas::DrawImage(
                 m_imageCacheBytes += entry.cachedPixels.capacity() * sizeof(keel::u32);
             } else {
                 entry.cachedPixels = {};
-                delete pic;
                 return false;
             }
         }
         if (sRad <= 0.0f && m_targetBuffer && !TouchesRoundedClipCorner(sBounds)) {
             return DrawPixels({entry.cachedPixels, cacheW, cacheH}, destRect, 0.0f, opacity);
         }
-        auto* pic = tvg::Picture::gen();
+        auto pic = WrapTvg(tvg::Picture::gen());
         if (pic->load(entry.cachedPixels.data(), cacheW, cacheH, tvg::ColorSpace::ABGR8888, false) != tvg::Result::Success) {
-            delete pic;
             return false;
         }
         const keel::f32 sx = sBounds.w / keel::as<keel::f32>(cacheW);
@@ -2007,11 +2009,11 @@ bool ThorCanvas::DrawImage(
             clipper->appendRect(clipR.x, clipR.y, clipR.w, clipR.h, effRad, effRad);
             pic->clip(clipper);
         }
-        AddPaint(pic, sBounds, sRad > 0.0f);
+        AddPaint(pic.release(), sBounds, sRad > 0.0f);
         return true;
     }
 
-    auto* pic = tvg::Picture::gen();
+    auto pic = WrapTvg(tvg::Picture::gen());
     tvg::Result res = tvg::Result::InvalidArguments;
     if (entry.isInlineSvg) {
         res = pic->load(entry.resolvedDataOrPath.data(),
@@ -2031,7 +2033,6 @@ bool ThorCanvas::DrawImage(
     }
 
     if (res != tvg::Result::Success) {
-        delete pic;
         return false;
     }
 
@@ -2063,7 +2064,7 @@ bool ThorCanvas::DrawImage(
         pic->clip(clipper);
     }
 
-    AddPaint(pic, sBounds, sRad > 0.0f);
+    AddPaint(pic.release(), sBounds, sRad > 0.0f);
     return true;
 }
 
@@ -2179,9 +2180,8 @@ bool ThorCanvas::DrawPixels(
         }
     }
 
-    auto* pic = tvg::Picture::gen();
+    auto pic = WrapTvg(tvg::Picture::gen());
     if (pic->load(pixels.Data(), width, height, tvg::ColorSpace::ABGR8888S, true) != tvg::Result::Success) {
-        delete pic;
         return false;
     }
 
@@ -2213,7 +2213,7 @@ bool ThorCanvas::DrawPixels(
         pic->clip(clipper);
     }
 
-    AddPaint(pic, sBounds, sRad > 0.0f);
+    AddPaint(pic.release(), sBounds, sRad > 0.0f);
     return true;
 }
 
@@ -2487,7 +2487,7 @@ bool DecodeThorImageFromMemory(
         }
     } initScope;
 
-    auto* pic = tvg::Picture::gen();
+    auto pic = WrapTvg(tvg::Picture::gen());
     if (!pic) return false;
 
     const char* mime = "png";
@@ -2504,7 +2504,6 @@ bool DecodeThorImageFromMemory(
             mime,
             nullptr,
             true) != tvg::Result::Success) {
-        delete pic;
         return false;
     }
 
@@ -2514,7 +2513,6 @@ bool DecodeThorImageFromMemory(
     const keel::u32 w = keel::round_u32(wf);
     const keel::u32 h = keel::round_u32(hf);
     if (w == 0 || h == 0 || w > 4096 || h > 4096) {
-        delete pic;
         return false;
     }
 
@@ -2522,20 +2520,16 @@ bool DecodeThorImageFromMemory(
     outHeight = h;
     outRgbaPixels.assign(keel::as<keel::usize>(w) * h, 0u);
 
-    auto* swCanvas = tvg::SwCanvas::gen();
+    auto swCanvas = WrapTvg(tvg::SwCanvas::gen());
     if (!swCanvas) {
-        delete pic;
         return false;
     }
     if (swCanvas->target(outRgbaPixels.data(), w, w, h, tvg::ColorSpace::ABGR8888S) != tvg::Result::Success) {
-        delete pic;
-        delete swCanvas;
         return false;
     }
-    swCanvas->add(pic);
+    swCanvas->add(pic.release());
     swCanvas->draw(true);
     swCanvas->sync();
-    delete swCanvas;
     return true;
 }
 

@@ -221,31 +221,18 @@ struct SdlPlatformWindow::AsyncDialogState {
         keel::Function<void(FileDialogResult)> onDone{};
     };
 
-    SDL_AtomicInt refCount{1};
     SDL_Mutex* mutex{nullptr};
     SdlPlatformWindow* owner{nullptr};
     bool windowAlive{true};
     keel::Array<CompletedEntry> completed;
 
     explicit AsyncDialogState(SdlPlatformWindow* win) noexcept : owner(win) {
-        SDL_SetAtomicInt(&refCount, 1);
         mutex = SDL_CreateMutex();
     }
     ~AsyncDialogState() {
         if (mutex) {
             SDL_DestroyMutex(mutex);
             mutex = nullptr;
-        }
-    }
-
-    void Retain() noexcept {
-        (void)SDL_AddAtomicInt(&refCount, 1);
-    }
-
-    static void Release(AsyncDialogState* state) noexcept {
-        if (!state) return;
-        if (SDL_AddAtomicInt(&state->refCount, -1) == 1) {
-            delete state;
         }
     }
 
@@ -551,7 +538,7 @@ bool SdlPlatformWindow::Create(
     m_lastLiveResizeTimeNs = keel::monotonic_ns();
     m_lastEmscriptenRenderTimeNs = m_lastLiveResizeTimeNs;
 
-    m_dialogState = new AsyncDialogState(this);
+    m_dialogState = keel::make_arc<AsyncDialogState>(this);
     m_focused = true;
 
 #ifndef __EMSCRIPTEN__
@@ -602,10 +589,9 @@ void SdlPlatformWindow::Destroy() noexcept {
         SDL_DestroyWindow(m_window);
         m_window = nullptr;
     }
-    if (m_dialogState != nullptr) {
+    if (m_dialogState) {
         m_dialogState->DetachOwner();
-        AsyncDialogState::Release(m_dialogState);
-        m_dialogState = nullptr;
+        m_dialogState.reset();
     }
 
     for (SDL_Cursor*& cur : m_cursors) {
@@ -1475,7 +1461,7 @@ void SdlPlatformWindow::FlushCompletedDialogs(Context& ui) {
 namespace {
 
 struct SdlDialogRequest {
-    keel::Function<void(FileDialogResult)> onDone{};
+    keel::Function<void(FileDialogResult)> onAsyncComplete{};
     keel::Array<keel::String> filterNames;
     keel::Array<keel::String> filterPatterns;
     keel::Array<SDL_DialogFileFilter> sdlFilters;
@@ -1483,13 +1469,11 @@ struct SdlDialogRequest {
     bool isSync{false};
     SDL_AtomicInt syncDone{0};
     FileDialogResult syncResult{};
-    void* retainedDialogState{nullptr};
-    void (*enqueueAndRelease)(void* state, FileDialogResult res, keel::Function<void(FileDialogResult)> onDone){nullptr};
 };
 
 void SDLCALL OnSdlFileDialogFinished(void* userdata, const char* const* filelist, int /*filter*/) { // keel-lint: ignore
-    auto* req = static_cast<SdlDialogRequest*>(userdata);
-    if (!req) return;
+    auto* rawReq = static_cast<SdlDialogRequest*>(userdata);
+    if (!rawReq) return;
 
     FileDialogResult res{};
     if (filelist != nullptr) {
@@ -1501,16 +1485,16 @@ void SDLCALL OnSdlFileDialogFinished(void* userdata, const char* const* filelist
         res.accepted = !res.paths.empty();
     }
 
-    if (req->isSync) {
-        req->syncResult = keel::move(res);
-        SDL_SetAtomicInt(&req->syncDone, 1);
-        return; // Sync caller deletes `req` after observing syncDone == 1
+    if (rawReq->isSync) {
+        rawReq->syncResult = keel::move(res);
+        SDL_SetAtomicInt(&rawReq->syncDone, 1);
+        return; // Sync caller owns `req` via UniquePtr and destroys it after observing syncDone == 1
     }
 
-    if (req->retainedDialogState && req->enqueueAndRelease) {
-        req->enqueueAndRelease(req->retainedDialogState, keel::move(res), keel::move(req->onDone));
+    keel::UniquePtr<SdlDialogRequest> req(rawReq);
+    if (req->onAsyncComplete) {
+        req->onAsyncComplete(keel::move(res));
     }
-    delete req;
 }
 
 void LaunchSdlFileDialog(
@@ -1583,18 +1567,15 @@ void SdlPlatformWindow::ShowFileDialogAsync(
         }
         return;
     }
-    auto* req = new SdlDialogRequest{};
-    m_dialogState->Retain();
-    req->retainedDialogState = m_dialogState;
-    req->enqueueAndRelease = [](void* rawState, FileDialogResult res, keel::Function<void(FileDialogResult)> cb) {
-        auto* st = static_cast<AsyncDialogState*>(rawState);
-        if (!st) return;
-        st->EnqueueCompleted(keel::move(res), keel::move(cb));
-        AsyncDialogState::Release(st);
+    auto req = keel::make_unique<SdlDialogRequest>();
+    keel::Arc<AsyncDialogState> dialogState = m_dialogState;
+    req->onAsyncComplete = [state = keel::move(dialogState), cb = keel::move(onDone)](FileDialogResult res) mutable {
+        if (state) {
+            state->EnqueueCompleted(keel::move(res), keel::move(cb));
+        }
     };
-    req->onDone = keel::move(onDone);
     req->isSync = false;
-    LaunchSdlFileDialog(m_window, opts, req);
+    LaunchSdlFileDialog(m_window, opts, req.release());
 #endif
 }
 
@@ -1606,11 +1587,11 @@ FileDialogResult SdlPlatformWindow::ShowFileDialog(const FileDialogOptions& opts
     if (!m_window) {
         return FileDialogResult{.accepted = false, .supported = false, .paths = {}};
     }
-    auto* req = new SdlDialogRequest{};
+    auto req = keel::make_unique<SdlDialogRequest>();
     req->isSync = true;
     SDL_SetAtomicInt(&req->syncDone, 0);
 
-    LaunchSdlFileDialog(m_window, opts, req);
+    LaunchSdlFileDialog(m_window, opts, req.get());
 
     // Wait without dispatching into Context (avoids re-entrancy inside BeginFrame/EndFrame)
     while (SDL_GetAtomicInt(&req->syncDone) == 0) {
@@ -1618,7 +1599,7 @@ FileDialogResult SdlPlatformWindow::ShowFileDialog(const FileDialogOptions& opts
         SDL_Delay(8u);
     }
     FileDialogResult out = keel::move(req->syncResult);
-    delete req;
+    req.reset();
     if (m_pressedMouseMask != 0u) {
         m_pressedMouseMask = 0u;
         SDL_CaptureMouse(false);

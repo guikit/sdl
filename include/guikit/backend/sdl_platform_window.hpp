@@ -5,6 +5,7 @@
 #include "guikit/backend/vector_backend.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
+#include "keel/smart_ptr.h"
 #include "keel/string.h"
 
 struct SDL_Window;
@@ -121,7 +122,7 @@ private:
     void FlushCompletedDialogs(Context& ui);
 
     struct AsyncDialogState;
-    AsyncDialogState* m_dialogState = nullptr;
+    keel::Arc<AsyncDialogState> m_dialogState;
     bool m_focused = true;
 
     PlatformWindowDesc m_desc{};
