@@ -259,13 +259,10 @@ private:
         bool operator==(const TextMeasureKey& other) const noexcept {
             return hash == other.hash && fontSizeBits == other.fontSizeBits && style == other.style;
         }
-    };
 
-    struct TextMeasureKeyHash {
-        keel::u64 operator()(const TextMeasureKey& k) const noexcept {
-            keel::u64 mixed = k.hash ^ (keel::as<keel::u64>(k.fontSizeBits) * 0x9e3779b97f4a7c15ULL);
-            mixed ^= keel::as<keel::u64>(k.style) * 0x517cc1b727220a95ULL;
-            return mixed;
+        template <typename H>
+        friend constexpr void keel_hash(H& h, const TextMeasureKey& k) noexcept {
+            h.add(k.hash, k.fontSizeBits, k.style);
         }
     };
 
@@ -283,16 +280,10 @@ private:
                    style == o.style &&
                    subpixel == o.subpixel;
         }
-    };
 
-    struct TextMaskKeyHash {
-        keel::u64 operator()(const TextMaskKey& k) const noexcept {
-            keel::u64 h = k.textHash;
-            h ^= keel::as<keel::u64>(k.fontSizeBits) * 0x9e3779b97f4a7c15ULL;
-            h ^= ((keel::as<keel::u64>(k.textLen) << 16) |
-                  (keel::as<keel::u64>(k.style) << 8) |
-                  keel::as<keel::u64>(k.subpixel)) * 0x94d049bb133111ebULL;
-            return h;
+        template <typename H>
+        friend constexpr void keel_hash(H& h, const TextMaskKey& k) noexcept {
+            h.add(k.textHash, k.fontSizeBits, k.textLen, k.style, k.subpixel);
         }
     };
 
@@ -339,20 +330,14 @@ private:
                    qStrokeW == o.qStrokeW &&
                    subpixelPhase == o.subpixelPhase;
         }
-    };
 
-    struct ShapeStampKeyHash {
-        keel::u64 operator()(const ShapeStampKey& k) const noexcept {
-            keel::u64 h = keel::as<keel::u64>(k.fillRgba) | (keel::as<keel::u64>(k.strokeRgba) << 32);
-            h ^= (keel::as<keel::u64>(k.qW) | (keel::as<keel::u64>(k.qH) << 16) |
-                  (keel::as<keel::u64>(k.qRad) << 32) | (keel::as<keel::u64>(k.qStrokeW) << 48)) * 0x9e3779b97f4a7c15ULL;
-            h ^= keel::as<keel::u64>(k.subpixelPhase) * 0x517cc1b727220a95ULL;
-            h ^= h >> 33;
-            return h * 0xff51afd7ed558ccdULL;
+        template <typename H>
+        friend constexpr void keel_hash(H& h, const ShapeStampKey& k) noexcept {
+            h.add(k.fillRgba, k.strokeRgba, k.qW, k.qH, k.qRad, k.qStrokeW, k.subpixelPhase);
         }
     };
 
-    template <typename Key, typename Entry, keel::usize MaxEntries, keel::usize MaxPixelBytes, typename HashFn>
+    template <typename Key, typename Entry, keel::usize MaxEntries, keel::usize MaxPixelBytes, typename HashFn = keel::Hash<Key>>
     class StampLruCache {
         static constexpr keel::u32 kNil = 0xFFFFFFFFu;
 
@@ -528,9 +513,9 @@ private:
     static constexpr keel::usize kMaxImageCacheEntries = 48u;
     static constexpr keel::usize kMaxImageCacheBytes = 4u * 1024u * 1024u;
 
-    keel::LruCache<TextMeasureKey, Vec2, 1024, TextMeasureKeyHash> m_textMeasureCache;
-    StampLruCache<TextMaskKey, TextMaskEntry, 512, kMaxTextStampBytes, TextMaskKeyHash> m_textStampCache;
-    StampLruCache<ShapeStampKey, ShapeStampEntry, 512, kMaxShapeStampBytes, ShapeStampKeyHash> m_shapeStampCache;
+    keel::LruCache<TextMeasureKey, Vec2, 1024> m_textMeasureCache;
+    StampLruCache<TextMaskKey, TextMaskEntry, 512, kMaxTextStampBytes> m_textStampCache;
+    StampLruCache<ShapeStampKey, ShapeStampEntry, 512, kMaxShapeStampBytes> m_shapeStampCache;
     keel::HashMap<keel::String, ImageCacheEntry> m_imageCache;
     keel::usize m_imageCacheBytes{0};
 };

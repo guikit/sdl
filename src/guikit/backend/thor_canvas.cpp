@@ -863,14 +863,10 @@ Vec2 ThorCanvas::MeasureTextStyled(keel::StringRef text, keel::f32 fontSize, Fon
         return {0.0f, 0.0f};
     }
 
-    keel::u64 h = 14695981039346656037ULL;
-    for (char c : text) {
-        h = (h ^ keel::as<keel::u8>(c)) * 1099511628211ULL;
-    }
     const keel::f32 scale = (m_scale > 0.01f) ? m_scale : 1.0f;
     const keel::f32 scaledFs = fontSize * scale;
     const keel::u32 scaleQ = keel::as<keel::u32>(keel::round_i32(scale * 1000.0f));
-    h = (h ^ keel::as<keel::u64>(scaleQ)) * 1099511628211ULL;
+    const keel::u64 h = keel::hash_args(text, scaleQ);
     const keel::u32 fsBits = keel::bit_cast<keel::u32>(scaledFs);
     const FontHinting effHint = TextCompositor::ResolveEffectiveHinting(m_textSettings.hinting, scale);
     const TextMeasureKey key{
@@ -954,10 +950,7 @@ const ThorCanvas::TextMaskEntry& ThorCanvas::ResolveTextMask(
     FontStyle style,
     bool subpixel
 ) {
-    keel::u64 h = 14695981039346656037ULL;
-    for (char c : text) {
-        h = (h ^ keel::as<keel::u8>(c)) * 1099511628211ULL;
-    }
+    const keel::u64 h = keel::hash_args(text);
     const keel::f32 qFontSize = keel::max(1.0f, keel::round(scaledFontSize * 4.0f) * 0.25f);
     const keel::u32 fsBits = keel::bit_cast<keel::u32>(qFontSize);
 
