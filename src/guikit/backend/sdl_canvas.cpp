@@ -233,7 +233,10 @@ Vec2 SdlCanvas::MeasureText(keel::StringRef text, keel::f32 fontSize) {
     if (fontSize <= 0.0f) {
         return {0.0f, 0.0f};
     }
-    const keel::f32 totalAdvance = text.empty() ? 0.0f : keel::as<keel::f32>(text.length()) * (fontSize * kDefaultCharAdvanceRatio);
+    const keel::f32 ratio = (GetDefaultFontStyle() == FontStyle::Monospace)
+        ? kMonospaceCharAdvanceRatio
+        : kDefaultCharAdvanceRatio;
+    const keel::f32 totalAdvance = text.empty() ? 0.0f : keel::as<keel::f32>(text.length()) * (fontSize * ratio);
     return {totalAdvance, GetLineHeight(fontSize)};
 }
 

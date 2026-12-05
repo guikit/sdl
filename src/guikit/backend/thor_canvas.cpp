@@ -855,7 +855,7 @@ void ThorCanvas::DrawGradientRoundRect(
 }
 
 Vec2 ThorCanvas::MeasureText(keel::StringRef text, keel::f32 fontSize) {
-    return MeasureTextStyled(text, fontSize, FontStyle::Regular);
+    return MeasureTextStyled(text, fontSize, GetDefaultFontStyle());
 }
 
 Vec2 ThorCanvas::MeasureTextStyled(keel::StringRef text, keel::f32 fontSize, FontStyle style) {
@@ -1384,7 +1384,7 @@ void ThorCanvas::BlitShapeStamp(
 }
 
 void ThorCanvas::DrawText(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color) {
-    DrawTextStyled(text, pos, fontSize, color, FontStyle::Regular);
+    DrawTextStyled(text, pos, fontSize, color, GetDefaultFontStyle());
 }
 
 void ThorCanvas::DrawTextStyled(
@@ -1485,7 +1485,7 @@ void ThorCanvas::DrawTextBox(
     keel::f32 alignX,
     keel::f32 alignY
 ) {
-    DrawTextBoxStyled(text, bounds, fontSize, color, FontStyle::Regular, alignX, alignY);
+    DrawTextBoxStyled(text, bounds, fontSize, color, GetDefaultFontStyle(), alignX, alignY);
 }
 
 void ThorCanvas::DrawTextBoxStyled(

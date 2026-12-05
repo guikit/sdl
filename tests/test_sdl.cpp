@@ -151,6 +151,12 @@ void TestThorCanvasFontSizeAndStyles() {
     const Vec2 monoWide = canvas.MeasureTextStyled("WWWW", 16.0f, FontStyle::Monospace);
     CHECK(monoNarrow.x > 10.0f);
     CHECK_NEAR(monoWide.x, monoNarrow.x, 0.05f);
+    {
+        const ICanvas::ScopedDefaultFont monoScope(&canvas, FontStyle::Monospace);
+        CHECK_NEAR(canvas.MeasureText("iiii", 16.0f).x, monoNarrow.x, 0.01f);
+        CHECK_NEAR(canvas.MeasureText("WWWW", 16.0f).x, monoWide.x, 0.01f);
+    }
+    CHECK_NEAR(canvas.MeasureText("iiii", 16.0f).x, propNarrow.x, 0.01f);
 }
 
 void TestThorCanvasTransformAndSubpixel() {
