@@ -132,7 +132,7 @@ private:
     SdlCanvas* m_attachedSdlCanvas = nullptr;
 
     bool m_sdlVideoInitialized = false;
-    bool m_eventWatchInstalled = false;
+    [[maybe_unused]] bool m_eventWatchInstalled = false;
     SDL_Window* m_window = nullptr;
     SDL_Renderer* m_renderer = nullptr;
     SDL_Texture* m_screenTexture = nullptr;

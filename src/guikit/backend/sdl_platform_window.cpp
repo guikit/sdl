@@ -64,6 +64,7 @@ namespace {
 #endif
 }
 
+#ifndef __EMSCRIPTEN__
 [[nodiscard]] inline keel::u32 AtomicLoadAcquireU32(const keel::u32& slot) noexcept {
 #if defined(_MSC_VER) && !defined(__clang__)
     const keel::u32 v = *static_cast<const volatile keel::u32*>(&slot);
@@ -74,7 +75,6 @@ namespace {
 #endif
 }
 
-#ifndef __EMSCRIPTEN__
 bool SDLCALL LiveResizeEventWatchThunk(void* userdata, SDL_Event* event) {
     return SdlPlatformWindow::LiveResizeEventWatch(userdata, event);
 }
@@ -167,6 +167,7 @@ bool GetEmscriptenCanvasPhysicalSize(keel::i32& outW, keel::i32& outH, bool high
     }
 }
 
+#ifndef __EMSCRIPTEN__
 [[nodiscard]] keel::String NormalizeSdlFilterPattern(keel::StringRef pattern) {
     // Convert "*.cpp;*.hpp;*.h" or "*.*" into SDL3's bare-extension format ("cpp;hpp;h" / "*")
     keel::String out;
@@ -198,7 +199,6 @@ bool GetEmscriptenCanvasPhysicalSize(keel::i32& outW, keel::i32& outH, bool high
     return out;
 }
 
-#ifndef __EMSCRIPTEN__
 SDL_HitTestResult SDLCALL SdlCustomTitleBarHitTest(
     SDL_Window* /*win*/,
     const SDL_Point* area,
@@ -1518,6 +1518,7 @@ void SdlPlatformWindow::FlushCompletedDialogs(Context& ui) {
     }
 }
 
+#ifndef __EMSCRIPTEN__
 namespace {
 
 struct SdlDialogRequest {
@@ -1610,6 +1611,7 @@ void LaunchSdlFileDialog(
 }
 
 } // namespace
+#endif
 
 void SdlPlatformWindow::ShowFileDialogAsync(
     const FileDialogOptions& opts,

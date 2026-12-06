@@ -25,9 +25,11 @@ constexpr keel::u32 kGL_SCISSOR_TEST                 = 0x0C11;
 constexpr keel::u32 kGL_SCISSOR_BOX                  = 0x0C10;
 constexpr keel::u32 kGL_VIEWPORT                     = 0x0BA2;
 constexpr keel::u32 kGL_BLEND                        = 0x0BE2;
+#ifndef __EMSCRIPTEN__
 constexpr keel::u32 kGL_UNPACK_ROW_LENGTH            = 0x0CF2;
 constexpr keel::u32 kGL_UNPACK_SKIP_ROWS             = 0x0CF3;
 constexpr keel::u32 kGL_UNPACK_SKIP_PIXELS           = 0x0CF4;
+#endif
 constexpr keel::u32 kGL_UNPACK_ALIGNMENT             = 0x0CF5;
 constexpr keel::u32 kGL_TEXTURE_2D                   = 0x0DE1;
 constexpr keel::u32 kGL_TEXTURE_BINDING_2D           = 0x8069;
