@@ -9,7 +9,7 @@
 #endif
 #include "guikit/core/assets.hpp"
 #include "guikit/core/text_util.hpp"
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/metrics.hpp"
 #include "keel/algo.h"
 #include "keel/bits.h"
 #include "keel/fs.h"
