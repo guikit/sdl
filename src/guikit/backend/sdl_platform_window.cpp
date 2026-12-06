@@ -1,4 +1,5 @@
 #include "guikit/backend/sdl_platform_window.hpp"
+#include "sdl_keymap.hpp"
 #include "guikit/backend/sdl_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/assets.hpp"
@@ -972,110 +973,10 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
             };
             ui.SetKeyModifiers(mods);
 
-            Key key = Key::None;
-            switch (event.key.key) {
-                case SDLK_INSERT:       key = Key::Insert; break;
-                case SDLK_BACKSPACE:    key = Key::Backspace; break;
-                case SDLK_DELETE:       key = Key::Delete; break;
-                case SDLK_RETURN:       key = Key::Enter; break;
-                case SDLK_ESCAPE:       key = Key::Escape; break;
-                case SDLK_TAB:          key = Key::Tab; break;
-                case SDLK_SPACE:        key = Key::Space; break;
-                case SDLK_CAPSLOCK:     key = Key::CapsLock; break;
-                case SDLK_PRINTSCREEN:  key = Key::PrintScreen; break;
-                case SDLK_PAUSE:        key = Key::Pause; break;
-
-                case SDLK_LEFT:         key = Key::Left; break;
-                case SDLK_RIGHT:        key = Key::Right; break;
-                case SDLK_UP:           key = Key::Up; break;
-                case SDLK_DOWN:         key = Key::Down; break;
-                case SDLK_HOME:         key = Key::Home; break;
-                case SDLK_END:          key = Key::End; break;
-                case SDLK_PAGEUP:       key = Key::PageUp; break;
-                case SDLK_PAGEDOWN:     key = Key::PageDown; break;
-
-                case SDLK_A: key = Key::A; break;
-                case SDLK_B: key = Key::B; break;
-                case SDLK_C: key = Key::C; break;
-                case SDLK_D: key = Key::D; break;
-                case SDLK_E: key = Key::E; break;
-                case SDLK_F: key = Key::F; break;
-                case SDLK_G: key = Key::G; break;
-                case SDLK_H: key = Key::H; break;
-                case SDLK_I: key = Key::I; break;
-                case SDLK_J: key = Key::J; break;
-                case SDLK_K: key = Key::K; break;
-                case SDLK_L: key = Key::L; break;
-                case SDLK_M: key = Key::M; break;
-                case SDLK_N: key = Key::N; break;
-                case SDLK_O: key = Key::O; break;
-                case SDLK_P: key = Key::P; break;
-                case SDLK_Q: key = Key::Q; break;
-                case SDLK_R: key = Key::R; break;
-                case SDLK_S: key = Key::S; break;
-                case SDLK_T: key = Key::T; break;
-                case SDLK_U: key = Key::U; break;
-                case SDLK_V: key = Key::V; break;
-                case SDLK_W: key = Key::W; break;
-                case SDLK_X: key = Key::X; break;
-                case SDLK_Y: key = Key::Y; break;
-                case SDLK_Z: key = Key::Z; break;
-
-                case SDLK_0: key = Key::Digit0; break;
-                case SDLK_1: key = Key::Digit1; break;
-                case SDLK_2: key = Key::Digit2; break;
-                case SDLK_3: key = Key::Digit3; break;
-                case SDLK_4: key = Key::Digit4; break;
-                case SDLK_5: key = Key::Digit5; break;
-                case SDLK_6: key = Key::Digit6; break;
-                case SDLK_7: key = Key::Digit7; break;
-                case SDLK_8: key = Key::Digit8; break;
-                case SDLK_9: key = Key::Digit9; break;
-
-                case SDLK_KP_0:        key = Key::Numpad0; break;
-                case SDLK_KP_1:        key = Key::Numpad1; break;
-                case SDLK_KP_2:        key = Key::Numpad2; break;
-                case SDLK_KP_3:        key = Key::Numpad3; break;
-                case SDLK_KP_4:        key = Key::Numpad4; break;
-                case SDLK_KP_5:        key = Key::Numpad5; break;
-                case SDLK_KP_6:        key = Key::Numpad6; break;
-                case SDLK_KP_7:        key = Key::Numpad7; break;
-                case SDLK_KP_8:        key = Key::Numpad8; break;
-                case SDLK_KP_9:        key = Key::Numpad9; break;
-                case SDLK_KP_PLUS:     key = Key::NumpadAdd; break;
-                case SDLK_KP_MINUS:    key = Key::NumpadSubtract; break;
-                case SDLK_KP_MULTIPLY: key = Key::NumpadMultiply; break;
-                case SDLK_KP_DIVIDE:   key = Key::NumpadDivide; break;
-                case SDLK_KP_PERIOD:   key = Key::NumpadDecimal; break;
-                case SDLK_KP_ENTER:    key = Key::NumpadEnter; break;
-
-                case SDLK_MINUS:        key = Key::Minus; break;
-                case SDLK_EQUALS:
-                case SDLK_PLUS:         key = Key::Equal; break;
-                case SDLK_LEFTBRACKET:  key = Key::LeftBracket; break;
-                case SDLK_RIGHTBRACKET: key = Key::RightBracket; break;
-                case SDLK_BACKSLASH:    key = Key::Backslash; break;
-                case SDLK_SEMICOLON:    key = Key::Semicolon; break;
-                case SDLK_APOSTROPHE:   key = Key::Apostrophe; break;
-                case SDLK_GRAVE:        key = Key::Grave; break;
-                case SDLK_COMMA:        key = Key::Comma; break;
-                case SDLK_PERIOD:       key = Key::Period; break;
-                case SDLK_SLASH:        key = Key::Slash; break;
-
-                case SDLK_F1:  key = Key::F1; break;
-                case SDLK_F2:  key = Key::F2; break;
-                case SDLK_F3:  key = Key::F3; break;
-                case SDLK_F4:  key = Key::F4; break;
-                case SDLK_F5:  key = Key::F5; break;
-                case SDLK_F6:  key = Key::F6; break;
-                case SDLK_F7:  key = Key::F7; break;
-                case SDLK_F8:  key = Key::F8; break;
-                case SDLK_F9:  key = Key::F9; break;
-                case SDLK_F10: key = Key::F10; break;
-                case SDLK_F11: key = Key::F11; break;
-                case SDLK_F12: key = Key::F12; break;
-                default: break;
-            }
+            const Key key = sdl_detail::MapSdlScancodeAndKey(
+                keel::as<keel::u32>(event.key.scancode),
+                keel::as<keel::u32>(event.key.key)
+            );
             if (key != Key::None) {
                 if (event.type == SDL_EVENT_KEY_DOWN) {
                     ui.OnKeyDown(key, mods);
@@ -1676,6 +1577,158 @@ keel::Optional<ThemeMode> SdlPlatformWindow::QuerySystemTheme() const noexcept {
     if (sysTheme == SDL_SYSTEM_THEME_LIGHT) return ThemeMode::Light;
     return QueryOsSystemTheme();
 }
+
+namespace sdl_detail {
+
+Key MapSdlScancodeAndKey(keel::u32 sdlScancode, keel::u32 sdlKeycode) noexcept {
+    const auto sc = static_cast<SDL_Scancode>(sdlScancode);
+    const SDL_Keycode kc = sdlKeycode;
+
+    // 1. Honor OS/XKB remaps & NumLock state for non-printable control, navigation, keypad, and function keys
+    switch (kc) {
+        case SDLK_INSERT:        return Key::Insert;
+        case SDLK_BACKSPACE:     return Key::Backspace;
+        case SDLK_DELETE:        return Key::Delete;
+        case SDLK_RETURN:        return Key::Enter;
+        case SDLK_ESCAPE:        return Key::Escape;
+        case SDLK_TAB:           return Key::Tab;
+        case SDLK_SPACE:         return Key::Space;
+        case SDLK_CAPSLOCK:      return Key::CapsLock;
+        case SDLK_PRINTSCREEN:   return Key::PrintScreen;
+        case SDLK_PAUSE:         return Key::Pause;
+
+        case SDLK_LEFT:          return Key::Left;
+        case SDLK_RIGHT:         return Key::Right;
+        case SDLK_UP:            return Key::Up;
+        case SDLK_DOWN:          return Key::Down;
+        case SDLK_HOME:          return Key::Home;
+        case SDLK_END:           return Key::End;
+        case SDLK_PAGEUP:        return Key::PageUp;
+        case SDLK_PAGEDOWN:      return Key::PageDown;
+
+        case SDLK_KP_0:          return Key::Numpad0;
+        case SDLK_KP_1:          return Key::Numpad1;
+        case SDLK_KP_2:          return Key::Numpad2;
+        case SDLK_KP_3:          return Key::Numpad3;
+        case SDLK_KP_4:          return Key::Numpad4;
+        case SDLK_KP_5:          return Key::Numpad5;
+        case SDLK_KP_6:          return Key::Numpad6;
+        case SDLK_KP_7:          return Key::Numpad7;
+        case SDLK_KP_8:          return Key::Numpad8;
+        case SDLK_KP_9:          return Key::Numpad9;
+        case SDLK_KP_PLUS:       return Key::NumpadAdd;
+        case SDLK_KP_MINUS:      return Key::NumpadSubtract;
+        case SDLK_KP_MULTIPLY:   return Key::NumpadMultiply;
+        case SDLK_KP_DIVIDE:     return Key::NumpadDivide;
+        case SDLK_KP_PERIOD:     return Key::NumpadDecimal;
+        case SDLK_KP_ENTER:      return Key::NumpadEnter;
+
+        case SDLK_F1:            return Key::F1;
+        case SDLK_F2:            return Key::F2;
+        case SDLK_F3:            return Key::F3;
+        case SDLK_F4:            return Key::F4;
+        case SDLK_F5:            return Key::F5;
+        case SDLK_F6:            return Key::F6;
+        case SDLK_F7:            return Key::F7;
+        case SDLK_F8:            return Key::F8;
+        case SDLK_F9:            return Key::F9;
+        case SDLK_F10:           return Key::F10;
+        case SDLK_F11:           return Key::F11;
+        case SDLK_F12:           return Key::F12;
+        default:                 break;
+    }
+
+    // 2. Physical USB HID scancode mapping for letters, digits, and punctuation (layout-independent across EN/RU/DE/FR)
+    if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) {
+        return keel::from_underlying<Key>(
+            keel::as<keel::u16>(Key::A) + keel::as<keel::u16>(sc - SDL_SCANCODE_A)
+        );
+    }
+    switch (sc) {
+        case SDL_SCANCODE_1:              return Key::Digit1;
+        case SDL_SCANCODE_2:              return Key::Digit2;
+        case SDL_SCANCODE_3:              return Key::Digit3;
+        case SDL_SCANCODE_4:              return Key::Digit4;
+        case SDL_SCANCODE_5:              return Key::Digit5;
+        case SDL_SCANCODE_6:              return Key::Digit6;
+        case SDL_SCANCODE_7:              return Key::Digit7;
+        case SDL_SCANCODE_8:              return Key::Digit8;
+        case SDL_SCANCODE_9:              return Key::Digit9;
+        case SDL_SCANCODE_0:              return Key::Digit0;
+
+        case SDL_SCANCODE_MINUS:          return Key::Minus;
+        case SDL_SCANCODE_EQUALS:         return Key::Equal;
+        case SDL_SCANCODE_LEFTBRACKET:    return Key::LeftBracket;
+        case SDL_SCANCODE_RIGHTBRACKET:   return Key::RightBracket;
+        case SDL_SCANCODE_BACKSLASH:
+        case SDL_SCANCODE_NONUSHASH:
+        case SDL_SCANCODE_NONUSBACKSLASH: return Key::Backslash;
+        case SDL_SCANCODE_SEMICOLON:      return Key::Semicolon;
+        case SDL_SCANCODE_APOSTROPHE:     return Key::Apostrophe;
+        case SDL_SCANCODE_GRAVE:          return Key::Grave;
+        case SDL_SCANCODE_COMMA:          return Key::Comma;
+        case SDL_SCANCODE_PERIOD:         return Key::Period;
+        case SDL_SCANCODE_SLASH:          return Key::Slash;
+        default:                          break;
+    }
+
+    // 3. Fallback when synthetic events supply SDL_Keycode without SDL_Scancode
+    switch (kc) {
+        case SDLK_A: return Key::A;
+        case SDLK_B: return Key::B;
+        case SDLK_C: return Key::C;
+        case SDLK_D: return Key::D;
+        case SDLK_E: return Key::E;
+        case SDLK_F: return Key::F;
+        case SDLK_G: return Key::G;
+        case SDLK_H: return Key::H;
+        case SDLK_I: return Key::I;
+        case SDLK_J: return Key::J;
+        case SDLK_K: return Key::K;
+        case SDLK_L: return Key::L;
+        case SDLK_M: return Key::M;
+        case SDLK_N: return Key::N;
+        case SDLK_O: return Key::O;
+        case SDLK_P: return Key::P;
+        case SDLK_Q: return Key::Q;
+        case SDLK_R: return Key::R;
+        case SDLK_S: return Key::S;
+        case SDLK_T: return Key::T;
+        case SDLK_U: return Key::U;
+        case SDLK_V: return Key::V;
+        case SDLK_W: return Key::W;
+        case SDLK_X: return Key::X;
+        case SDLK_Y: return Key::Y;
+        case SDLK_Z: return Key::Z;
+
+        case SDLK_0: return Key::Digit0;
+        case SDLK_1: return Key::Digit1;
+        case SDLK_2: return Key::Digit2;
+        case SDLK_3: return Key::Digit3;
+        case SDLK_4: return Key::Digit4;
+        case SDLK_5: return Key::Digit5;
+        case SDLK_6: return Key::Digit6;
+        case SDLK_7: return Key::Digit7;
+        case SDLK_8: return Key::Digit8;
+        case SDLK_9: return Key::Digit9;
+
+        case SDLK_MINUS:        return Key::Minus;
+        case SDLK_EQUALS:
+        case SDLK_PLUS:         return Key::Equal;
+        case SDLK_LEFTBRACKET:  return Key::LeftBracket;
+        case SDLK_RIGHTBRACKET: return Key::RightBracket;
+        case SDLK_BACKSLASH:    return Key::Backslash;
+        case SDLK_SEMICOLON:    return Key::Semicolon;
+        case SDLK_APOSTROPHE:   return Key::Apostrophe;
+        case SDLK_GRAVE:        return Key::Grave;
+        case SDLK_COMMA:        return Key::Comma;
+        case SDLK_PERIOD:       return Key::Period;
+        case SDLK_SLASH:        return Key::Slash;
+        default:                return Key::None;
+    }
+}
+
+} // namespace sdl_detail
 
 namespace {
 struct SdlPlatformModuleRegistrar {

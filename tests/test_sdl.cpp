@@ -1,6 +1,7 @@
 #include "guikit/sdl.hpp"
 
 #include "guikit/core/assets.hpp"
+#include "../src/guikit/backend/sdl_keymap.hpp"
 #include "keel/keel.h"
 #include "keel/math.h"
 
@@ -557,6 +558,18 @@ int main() {
 #endif
 #if defined(GUIKIT_HAS_BACKEND_SDL3) && GUIKIT_HAS_BACKEND_SDL3
     TestSdlBackendAndDpiMapping();
+    {
+        // Verify physical USB HID scancode mapping on Russian / non-Latin layouts in SDL3
+        // (`SDL_SCANCODE_C = 6`, `SDL_SCANCODE_S = 22`, `SDL_SCANCODE_K = 14`, `SDL_SCANCODE_Z = 29`, `SDL_SCANCODE_SLASH = 56`, `SDL_SCANCODE_LEFTBRACKET = 47`)
+        using namespace guikit;
+        CHECK(sdl_detail::MapSdlScancodeAndKey(6u,  0x0441u) == Key::C);           // Physical C + Cyrillic 'с'
+        CHECK(sdl_detail::MapSdlScancodeAndKey(22u, 0x044Bu) == Key::S);           // Physical S + Cyrillic 'ы'
+        CHECK(sdl_detail::MapSdlScancodeAndKey(14u, 0x043Bu) == Key::K);           // Physical K + Cyrillic 'л'
+        CHECK(sdl_detail::MapSdlScancodeAndKey(29u, 0x044Fu) == Key::Z);           // Physical Z + Cyrillic 'я'
+        CHECK(sdl_detail::MapSdlScancodeAndKey(56u, keel::as<keel::u32>('.')) == Key::Slash); // Physical '/' + Russian '.'
+        CHECK(sdl_detail::MapSdlScancodeAndKey(47u, 0x0445u) == Key::LeftBracket); // Physical '[' + Cyrillic 'х'
+        CHECK(sdl_detail::MapSdlScancodeAndKey(57u, 0x1Bu)   == Key::Escape);      // CapsLock -> Escape remap honored
+    }
 #endif
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit SDL3 + ThorVG tests passed successfully!");
