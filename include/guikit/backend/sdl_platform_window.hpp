@@ -112,6 +112,7 @@ public:
 
 private:
     void UpdateDisplayMetrics() noexcept;
+    void UpdateWindowSafeArea(Context& ui) noexcept;
     [[nodiscard]] keel::f32 ComputeWindowCoordScale() const noexcept;
     [[nodiscard]] bool QueryMaxClientWindowSize(keel::i32& outMaxW, keel::i32& outMaxH) const noexcept;
     void ApplyWindowMinimumSize() noexcept;

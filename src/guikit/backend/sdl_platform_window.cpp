@@ -25,12 +25,32 @@
 #elif defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 #include <emscripten/html5.h>
+#elif defined(__ANDROID__)
+#include <jni.h>
 #endif
 
 #include "keel/format.h"
 #include "keel/math.h"
 #include "keel/string.h"
 #include "keel/time.h"
+
+#if defined(__ANDROID__)
+extern "C" int main(int argc, char* argv[]); // keel-lint: ignore
+namespace {
+volatile keel::i32 g_sdlAndroidImeHeightPx = 0;
+} // namespace
+extern "C" JNIEXPORT int JNICALL SDL_main(int argc, char* argv[]) { // keel-lint: ignore
+    SDL_SetMainReady();
+    return main(argc, argv);
+}
+extern "C" JNIEXPORT void JNICALL Java_dev_guikit_app_GuiKitSdlActivity_nativeOnImeHeightChanged(
+    JNIEnv* /*env*/,
+    jclass /*cls*/,
+    jint imeBottomPx
+) {
+    __atomic_store_n(&g_sdlAndroidImeHeightPx, keel::max(0, keel::as<keel::i32>(imeBottomPx)), __ATOMIC_RELEASE);
+}
+#endif
 
 namespace guikit {
 
@@ -336,6 +356,45 @@ void SdlPlatformWindow::UpdateDisplayMetrics() noexcept {
     m_windowPixelDensity = pixelDensity;
 }
 
+void SdlPlatformWindow::UpdateWindowSafeArea(Context& ui) noexcept {
+    if (m_window == nullptr) {
+        return;
+    }
+    const keel::f32 safeDpi = (m_dpiScale > 0.1f) ? m_dpiScale : 1.0f;
+    const keel::f32 pd = (m_windowPixelDensity > 0.01f) ? m_windowPixelDensity : 1.0f;
+
+    int winW = 0; // keel-lint: ignore
+    int winH = 0; // keel-lint: ignore
+    SDL_Rect safe{};
+    if (SDL_GetWindowSize(m_window, &winW, &winH) &&
+        winW > 0 && winH > 0 &&
+        SDL_GetWindowSafeArea(m_window, &safe) &&
+        safe.w > 0 && safe.h > 0) {
+        const keel::f32 leftPx   = keel::max(0.0f, keel::as<keel::f32>(safe.x) * pd);
+        const keel::f32 topPx    = keel::max(0.0f, keel::as<keel::f32>(safe.y) * pd);
+        const keel::f32 rightPx  = keel::max(0.0f, keel::as<keel::f32>(winW - (safe.x + safe.w)) * pd);
+        const keel::f32 bottomPx = keel::max(0.0f, keel::as<keel::f32>(winH - (safe.y + safe.h)) * pd);
+        Padding safeDp{};
+        safeDp.left   = leftPx / safeDpi;
+        safeDp.top    = topPx / safeDpi;
+        safeDp.right  = rightPx / safeDpi;
+        safeDp.bottom = bottomPx / safeDpi;
+        ui.SetSafeAreaInsets(safeDp);
+    }
+
+#if defined(__ANDROID__)
+    const keel::i32 imePx = __atomic_load_n(&g_sdlAndroidImeHeightPx, __ATOMIC_ACQUIRE);
+    if (imePx > 0) {
+        ui.SetKeyboardOcclusionHeight(keel::as<keel::f32>(imePx) / safeDpi);
+    } else if (SDL_ScreenKeyboardShown(m_window)) {
+        // Fallback estimate when running under stock SDLActivity without GuiKitSdlActivity IME listener
+        ui.SetKeyboardOcclusionHeight((keel::as<keel::f32>(m_height) * 0.38f) / safeDpi);
+    } else {
+        ui.SetKeyboardOcclusionHeight(0.0f);
+    }
+#endif
+}
+
 keel::f32 SdlPlatformWindow::ComputeWindowCoordScale() const noexcept {
     if (!m_desc.highDpi) {
         return 1.0f;
@@ -417,9 +476,25 @@ bool SdlPlatformWindow::Create(
     }
     m_sdlVideoInitialized = true;
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__)
     GetEmscriptenCanvasPhysicalSize(m_width, m_height, m_desc.highDpi);
     const SDL_WindowFlags windowFlags = 0;
+#elif defined(__ANDROID__)
+    SDL_WindowFlags windowFlags = SDL_WINDOW_RESIZABLE;
+    if (m_desc.fullscreen) {
+        windowFlags |= SDL_WINDOW_FULLSCREEN;
+    }
+    if (m_desc.highDpi) {
+        windowFlags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    }
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
+    if (m_desc.msaaSamples > 1) {
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, m_desc.msaaSamples);
+    } else {
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+    }
 #else
     // Create hidden first so DPI-scaled restored size, minimum size, centering, and icon are
     // applied before showing (and before maximizing, preserving the exact restored `dp` size).
@@ -437,6 +512,13 @@ bool SdlPlatformWindow::Create(
         windowFlags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
     }
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
+    if (m_desc.msaaSamples > 1) {
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, m_desc.msaaSamples);
+    } else {
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+    }
 #endif
 
     if (!SDL_CreateWindowAndRenderer(m_desc.title.c_str(), m_width, m_height,
@@ -458,7 +540,7 @@ bool SdlPlatformWindow::Create(
 
     UpdateDisplayMetrics();
 
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     ApplyWindowMinimumSize();
     if (!m_desc.fullscreen) {
         const keel::f32 winCoordScale = ComputeWindowCoordScale();
@@ -482,7 +564,7 @@ bool SdlPlatformWindow::Create(
         SDL_SetWindowSize(m_window, targetWinW, targetWinH);
         SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
-#else
+#elif defined(__EMSCRIPTEN__)
     ApplyWindowMinimumSize();
     SDL_SetWindowSize(m_window, m_width, m_height);
 #endif
@@ -504,7 +586,7 @@ bool SdlPlatformWindow::Create(
         }
     }
 
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     SDL_ShowWindow(m_window);
     if (m_desc.maximized && !m_desc.fullscreen) {
         SDL_MaximizeWindow(m_window);
@@ -518,6 +600,7 @@ bool SdlPlatformWindow::Create(
         m_height = actualH;
     }
     UpdateDisplayMetrics();
+    UpdateWindowSafeArea(ui);
 
     const bool shadersAvailable = m_gpuShaderEngine.Initialize(m_renderer);
     m_gpuShadersEnabled = m_desc.gpuShaders && shadersAvailable;
@@ -542,13 +625,15 @@ bool SdlPlatformWindow::Create(
     m_dialogState = keel::make_arc<AsyncDialogState>(this);
     m_focused = true;
 
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     if (m_desc.customTitleBar && !m_desc.fullscreen) {
         (void)SDL_SetWindowHitTest(m_window, &SdlCustomTitleBarHitTest, this);
 #if defined(_WIN32)
         ApplyWin32CustomTitleBarShadow(m_window, true);
 #endif
     }
+#endif
+#ifndef __EMSCRIPTEN__
     SDL_AddEventWatch(&LiveResizeEventWatchThunk, this);
     m_eventWatchInstalled = true;
 #endif
@@ -712,7 +797,11 @@ bool SdlPlatformWindow::PumpEvents(Context& ui, bool reactiveMode, keel::i32 sle
     return !m_shouldExit;
 #else
     if ((reactiveMode && !ui.NeedsRepaint() && AtomicLoadAcquireU32(m_wakePending) == 0u) || m_minimized) {
+#if defined(__ANDROID__)
+        keel::i32 waitMs = m_minimized ? -1 : sleepTimeoutMs;
+#else
         keel::i32 waitMs = m_minimized ? 250 : sleepTimeoutMs;
+#endif
         if (!m_minimized && m_gpuShaderEngine.HasIdleCachedResources() && (waitMs <= 0 || waitMs > 500)) {
             waitMs = 500;
         }
@@ -729,6 +818,9 @@ bool SdlPlatformWindow::PumpEvents(Context& ui, bool reactiveMode, keel::i32 sle
             ProcessEvent(event, ui);
         }
     }
+#if defined(__ANDROID__)
+    UpdateWindowSafeArea(ui);
+#endif
     if (AtomicExchangeU32(m_wakePending, 0u) != 0u) {
         ui.RequestRepaint(1);
     }
@@ -790,10 +882,31 @@ bool SdlPlatformWindow::LiveResizeEventWatch(void* userdata, SDL_Event* event) {
 void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
     switch (event.type) {
         case SDL_EVENT_QUIT:
+        case SDL_EVENT_TERMINATING:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             if (!m_callbacks.onCloseRequested || m_callbacks.onCloseRequested()) {
                 m_shouldExit = true;
             }
+            break;
+
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        case SDL_EVENT_DID_ENTER_BACKGROUND:
+            m_minimized = true;
+            if (m_pressedMouseMask != 0u) {
+                m_pressedMouseMask = 0u;
+                SDL_CaptureMouse(false);
+            }
+            ui.OnTouchCancel();
+            ui.OnFocusLost();
+            break;
+
+        case SDL_EVENT_WILL_ENTER_FOREGROUND:
+        case SDL_EVENT_DID_ENTER_FOREGROUND:
+            m_minimized = false;
+            UpdateDisplayMetrics();
+            UpdateWindowSafeArea(ui);
+            ui.InvalidateAll();
+            ui.RequestRepaint(3);
             break;
 
         case SDL_EVENT_WINDOW_MINIMIZED:
@@ -806,6 +919,7 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
         case SDL_EVENT_WINDOW_MAXIMIZED:
             m_minimized = false;
             UpdateDisplayMetrics();
+            UpdateWindowSafeArea(ui);
             ui.InvalidateAll();
             ui.RequestRepaint(2);
             break;
@@ -817,7 +931,11 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
 
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+        case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
+        case SDL_EVENT_SCREEN_KEYBOARD_SHOWN:
+        case SDL_EVENT_SCREEN_KEYBOARD_HIDDEN:
             UpdateDisplayMetrics();
+            UpdateWindowSafeArea(ui);
             ApplyWindowMinimumSize();
             ui.InvalidateAll();
             ui.RequestRepaint(2);
@@ -843,12 +961,44 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
                 m_width = event.window.data1;
                 m_height = event.window.data2;
                 UpdateDisplayMetrics();
+                UpdateWindowSafeArea(ui);
                 ui.InvalidateAll();
                 ui.RequestRepaint(3);
                 if (m_callbacks.onResize) {
                     m_callbacks.onResize(m_width, m_height);
                 }
             }
+            break;
+
+        case SDL_EVENT_FINGER_DOWN: {
+            const Vec2 posPx{
+                event.tfinger.x * keel::as<keel::f32>(m_width),
+                event.tfinger.y * keel::as<keel::f32>(m_height)
+            };
+            ui.OnTouchDown(keel::as<keel::i64>(event.tfinger.fingerID), posPx);
+            break;
+        }
+
+        case SDL_EVENT_FINGER_MOTION: {
+            const Vec2 posPx{
+                event.tfinger.x * keel::as<keel::f32>(m_width),
+                event.tfinger.y * keel::as<keel::f32>(m_height)
+            };
+            ui.OnTouchMove(keel::as<keel::i64>(event.tfinger.fingerID), posPx);
+            break;
+        }
+
+        case SDL_EVENT_FINGER_UP: {
+            const Vec2 posPx{
+                event.tfinger.x * keel::as<keel::f32>(m_width),
+                event.tfinger.y * keel::as<keel::f32>(m_height)
+            };
+            ui.OnTouchUp(keel::as<keel::i64>(event.tfinger.fingerID), posPx);
+            break;
+        }
+
+        case SDL_EVENT_FINGER_CANCELED:
+            ui.OnTouchCancel();
             break;
 
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
@@ -858,10 +1008,16 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
             break;
 
         case SDL_EVENT_MOUSE_MOTION:
+            if (event.motion.which == SDL_TOUCH_MOUSEID) {
+                break;
+            }
             ui.OnMouseMove(ToPhysicalMousePos(event.motion.x, event.motion.y));
             break;
 
         case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+            if (event.button.which == SDL_TOUCH_MOUSEID) {
+                break;
+            }
             ui.OnMouseMove(ToPhysicalMousePos(event.button.x, event.button.y));
             const SDL_Keymod mod = SDL_GetModState();
             ui.SetKeyModifiers({
@@ -886,6 +1042,9 @@ void SdlPlatformWindow::ProcessEvent(const SDL_Event& event, Context& ui) {
         }
 
         case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (event.button.which == SDL_TOUCH_MOUSEID) {
+                break;
+            }
             ui.OnMouseMove(ToPhysicalMousePos(event.button.x, event.button.y));
             if (event.button.button >= 1 && event.button.button <= 8) {
                 m_pressedMouseMask &= ~(1u << event.button.button);
@@ -1246,7 +1405,7 @@ bool SdlPlatformWindow::IsFocused() const noexcept {
 }
 
 bool SdlPlatformWindow::SupportsCustomTitleBar() const noexcept {
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     return false;
 #else
     return true;
@@ -1254,7 +1413,7 @@ bool SdlPlatformWindow::SupportsCustomTitleBar() const noexcept {
 }
 
 bool SdlPlatformWindow::IsCustomTitleBar() const noexcept {
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     return false;
 #else
     return m_desc.customTitleBar && !m_desc.fullscreen;
@@ -1262,7 +1421,7 @@ bool SdlPlatformWindow::IsCustomTitleBar() const noexcept {
 }
 
 bool SdlPlatformWindow::SetCustomTitleBar(bool enabled) noexcept {
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
     (void)enabled;
     return false;
 #else

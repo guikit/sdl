@@ -160,8 +160,21 @@ if (GUIKIT_BUILD_BACKEND_SDL3)
     endif()
     if (TARGET SDL3::SDL3-static)
         target_link_libraries(guikit_backend_sdl3 PUBLIC guikit::core PRIVATE SDL3::SDL3-static)
+        if (ANDROID)
+            target_link_options(guikit_backend_sdl3 INTERFACE
+                "-Wl,-u,SDL_main"
+                "-Wl,-u,Java_org_libsdl_app_SDLActivity_nativeSetupJNI"
+                "-Wl,-z,max-page-size=16384"
+            )
+        endif()
     else()
         target_link_libraries(guikit_backend_sdl3 PUBLIC guikit::core PRIVATE SDL3::SDL3)
+        if (ANDROID)
+            target_link_options(guikit_backend_sdl3 INTERFACE
+                "-Wl,-u,SDL_main"
+                "-Wl,-z,max-page-size=16384"
+            )
+        endif()
     endif()
     if (COMMAND keel_enforce_guidelines)
         keel_enforce_guidelines(guikit_backend_sdl3
@@ -193,9 +206,11 @@ endif()
 
 # --- Minimal Example ---
 if (GUIKIT_SDL_BUILD_EXAMPLES AND NOT EMSCRIPTEN AND TARGET guikit::backend_sdl3)
-    add_executable(guikit_minimal
-        examples/minimal/main.cpp
-    )
+    if (COMMAND guikit_add_app)
+        guikit_add_app(guikit_minimal examples/minimal/main.cpp)
+    else()
+        add_executable(guikit_minimal examples/minimal/main.cpp)
+    endif()
     target_link_libraries(guikit_minimal PRIVATE guikit::sdl)
     if (COMMAND guikit_enforce_guidelines)
         guikit_enforce_guidelines(guikit_minimal)
