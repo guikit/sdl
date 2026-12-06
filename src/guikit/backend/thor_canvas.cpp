@@ -8,7 +8,7 @@
 #define GUIKIT_HAS_TEXT_RASTERIZER 0
 #endif
 #include "guikit/core/assets.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/text/text_util.hpp"
 #include "guikit/style/metrics.hpp"
 #include "keel/algo.h"
 #include "keel/bits.h"

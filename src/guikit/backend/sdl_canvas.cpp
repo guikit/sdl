@@ -1,5 +1,5 @@
 #include "guikit/backend/sdl_canvas.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/text/text_util.hpp"
 #include "guikit/style/metrics.hpp"
 #include "keel/math.h"
 #include "keel/small_array.h"

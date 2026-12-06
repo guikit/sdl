@@ -1,6 +1,6 @@
 #pragma once
 
-#include "guikit/core/keymap.hpp"
+#include "guikit/input/keymap.hpp"
 #include "keel/core.h"
 
 namespace guikit::sdl_detail {
