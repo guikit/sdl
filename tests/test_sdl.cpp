@@ -416,7 +416,7 @@ void TestSdlBackendAndDpiMapping() {
             CreateSdlPlatformWindow()
         );
         if (mwSdl.Initialize()) {
-            (void)mwSdl.StepFrame();
+            keel::discard(mwSdl.StepFrame());
             mwSdl.Shutdown();
         }
     }
@@ -444,7 +444,7 @@ void TestSdlBackendAndDpiMapping() {
             CreateSdlPlatformWindow()
         );
         if (mwThor.Initialize()) {
-            (void)mwThor.StepFrame();
+            keel::discard(mwThor.StepFrame());
             mwThor.Shutdown();
         }
     }
@@ -480,11 +480,11 @@ void TestThorCanvasDrawListPixelParity() {
             if (auto card = guikit::Card(ui, {.gap = 8.0f, .padding = Padding::All(14.0f)})) {
                 guikit::Heading(ui, {.label = "DrawList Regression", .level = HeadingLevel::H4});
                 if (auto row = guikit::Row(ui, {.gap = 8.0f})) {
-                    (void)guikit::Button(ui, {.text = "Primary", .variant = UiVariant::Primary});
-                    (void)guikit::Switch(ui, toggleOn);
+                    keel::discard(guikit::Button(ui, {.text = "Primary", .variant = UiVariant::Primary}));
+                    keel::discard(guikit::Switch(ui, toggleOn));
                     guikit::Tag(ui, "OK", {.variant = UiVariant::Success});
                 }
-                (void)guikit::Slider(ui, sliderVal, 0.0f, 1.0f);
+                keel::discard(guikit::Slider(ui, sliderVal, 0.0f, 1.0f));
                 guikit::ProgressBar(ui, 0.72f);
             }
         }

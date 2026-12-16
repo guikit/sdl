@@ -326,7 +326,7 @@ bool ThorCanvas::LoadFontMemoryInternal(
     slot.loaded = true;
 #if GUIKIT_HAS_TEXT_RASTERIZER
     if (m_ftEngine && m_ftEngine->IsAvailable()) {
-        (void)m_ftEngine->LoadFontMemory(data, style, copyData);
+        keel::discard(m_ftEngine->LoadFontMemory(data, style, copyData));
     }
 #endif
     m_textMeasureCache.clear();
@@ -356,8 +356,7 @@ bool ThorCanvas::AddFallbackFontMemory(
         }
     }
 #else
-    (void)data;
-    (void)copyData;
+    keel::unused(data, copyData);
 #endif
     return false;
 }

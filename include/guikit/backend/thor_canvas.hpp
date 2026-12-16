@@ -425,7 +425,7 @@ private:
             Node& victim = m_nodes[slot];
             const keel::usize oldBytes = victim.entry.ByteCapacity();
             m_totalPixelBytes = (m_totalPixelBytes >= oldBytes) ? (m_totalPixelBytes - oldBytes) : 0u;
-            (void)m_map.remove(victim.key);
+            keel::discard(m_map.remove(victim.key));
             Detach(slot);
             victim.entry.ReleaseStorage();
             victim.next = m_freeHead;

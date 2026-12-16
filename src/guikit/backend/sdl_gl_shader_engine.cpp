@@ -454,7 +454,7 @@ void SdlGlShaderEngine::PruneStaleTextures() {
             if (entry->dataTex) g_gl.DeleteTextures(1, &entry->dataTex);
             if (entry->lutTex) g_gl.DeleteTextures(1, &entry->lutTex);
         }
-        (void)m_textureCaches.remove(id);
+        keel::discard(m_textureCaches.remove(id));
     }
     if (m_textureCaches.empty()) {
         if (m_uploadScratch.capacity() > 0u) {

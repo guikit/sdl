@@ -100,7 +100,7 @@ void ApplyWin32CustomTitleBarShadow(SDL_Window* window, bool enabled) noexcept {
     auto extendFn = reinterpret_cast<PfnSdlDwmExtendFrame>(::GetProcAddress(dwm, "DwmExtendFrameIntoClientArea"));
     if (extendFn) {
         const SdlWin32DwmMargins margins{0, 0, 0, enabled ? 1 : 0};
-        (void)extendFn(hwnd, &margins);
+        keel::discard(extendFn(hwnd, &margins));
     }
     ::FreeLibrary(dwm);
 }
@@ -114,7 +114,7 @@ void ApplyWin32DwmAttr(SDL_Window* window, DWORD attr, DWORD value) noexcept {
     if (!dwm) return;
     auto setAttr = reinterpret_cast<PfnSdlDwmSetWindowAttr>(::GetProcAddress(dwm, "DwmSetWindowAttribute"));
     if (setAttr) {
-        (void)setAttr(hwnd, attr, &value, sizeof(value));
+        keel::discard(setAttr(hwnd, attr, &value, sizeof(value)));
     }
     ::FreeLibrary(dwm);
 }
@@ -417,13 +417,12 @@ bool SdlPlatformWindow::QueryMaxClientWindowSize(keel::i32& outMaxW, keel::i32& 
     int left = 0;   // keel-lint: ignore
     int bottom = 0; // keel-lint: ignore
     int right = 0;  // keel-lint: ignore
-    (void)SDL_GetWindowBordersSize(m_window, &top, &left, &bottom, &right);
+    keel::discard(SDL_GetWindowBordersSize(m_window, &top, &left, &bottom, &right));
     outMaxW = keel::max(1, usable.w - keel::as<keel::i32>(left + right));
     outMaxH = keel::max(1, usable.h - keel::as<keel::i32>(top + bottom));
     return true;
 #else
-    (void)outMaxW;
-    (void)outMaxH;
+    keel::unused(outMaxW, outMaxH);
     return false;
 #endif
 }
@@ -464,7 +463,7 @@ bool SdlPlatformWindow::Create(
     m_vsyncEnabled = desc.vsync;
     m_shouldExit = false;
     m_minimized = false;
-    (void)AtomicExchangeU32(m_wakePending, 0u);
+    keel::discard(AtomicExchangeU32(m_wakePending, 0u));
 
 #if defined(__linux__) && !defined(__ANDROID__)
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "x11,wayland", SDL_HINT_DEFAULT);
@@ -489,11 +488,11 @@ bool SdlPlatformWindow::Create(
     }
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
     if (m_desc.msaaSamples > 1) {
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, m_desc.msaaSamples);
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1));
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, m_desc.msaaSamples));
     } else {
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0));
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0));
     }
 #else
     // Create hidden first so DPI-scaled restored size, minimum size, centering, and icon are
@@ -513,11 +512,11 @@ bool SdlPlatformWindow::Create(
     }
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
     if (m_desc.msaaSamples > 1) {
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, m_desc.msaaSamples);
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1));
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, m_desc.msaaSamples));
     } else {
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
-        (void)SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0));
+        keel::discard(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0));
     }
 #endif
 
@@ -627,7 +626,7 @@ bool SdlPlatformWindow::Create(
 
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     if (m_desc.customTitleBar && !m_desc.fullscreen) {
-        (void)SDL_SetWindowHitTest(m_window, &SdlCustomTitleBarHitTest, this);
+        keel::discard(SDL_SetWindowHitTest(m_window, &SdlCustomTitleBarHitTest, this));
 #if defined(_WIN32)
         ApplyWin32CustomTitleBarShadow(m_window, true);
 #endif
@@ -666,7 +665,7 @@ void SdlPlatformWindow::Destroy() noexcept {
     }
     if (m_window != nullptr) {
 #ifndef __EMSCRIPTEN__
-        (void)SDL_SetWindowHitTest(m_window, nullptr, nullptr);
+        keel::discard(SDL_SetWindowHitTest(m_window, nullptr, nullptr));
 #endif
         if (m_textInputActive) {
             SDL_StopTextInput(m_window);
@@ -687,7 +686,7 @@ void SdlPlatformWindow::Destroy() noexcept {
         }
     }
     if (m_cursorHidden) {
-        (void)SDL_ShowCursor();
+        keel::discard(SDL_ShowCursor());
         m_cursorHidden = false;
     }
     m_activeCursor = CursorType::Default;
@@ -747,7 +746,7 @@ void SdlPlatformWindow::RunMainLoopCallback(keel::Function<bool()> stepFn) {
         true
     );
 #else
-    (void)stepFn;
+    keel::unused(stepFn);
 #endif
 }
 
@@ -1254,13 +1253,13 @@ void SdlPlatformWindow::SetCursor(CursorType cursor) noexcept {
 
     if (cursor == CursorType::Hidden) {
         if (!m_cursorHidden) {
-            (void)SDL_HideCursor();
+            keel::discard(SDL_HideCursor());
             m_cursorHidden = true;
         }
         return;
     }
     if (m_cursorHidden) {
-        (void)SDL_ShowCursor();
+        keel::discard(SDL_ShowCursor());
         m_cursorHidden = false;
     }
 
@@ -1365,7 +1364,7 @@ void SdlPlatformWindow::SetWindowIcon(PixelRef pixels) noexcept {
         pitch
     );
     if (surf != nullptr) {
-        (void)SDL_SetWindowIcon(m_window, surf);
+        keel::discard(SDL_SetWindowIcon(m_window, surf));
         SDL_DestroySurface(surf);
     }
 }
@@ -1422,7 +1421,7 @@ bool SdlPlatformWindow::IsCustomTitleBar() const noexcept {
 
 bool SdlPlatformWindow::SetCustomTitleBar(bool enabled) noexcept {
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-    (void)enabled;
+    keel::unused(enabled);
     return false;
 #else
     if (!m_window || m_desc.fullscreen) {
@@ -1432,12 +1431,12 @@ bool SdlPlatformWindow::SetCustomTitleBar(bool enabled) noexcept {
         return true;
     }
     m_desc.customTitleBar = enabled;
-    (void)SDL_SetWindowBordered(m_window, !enabled);
-    (void)SDL_SetWindowHitTest(
+    keel::discard(SDL_SetWindowBordered(m_window, !enabled));
+    keel::discard(SDL_SetWindowHitTest(
         m_window,
         enabled ? &SdlCustomTitleBarHitTest : nullptr,
         enabled ? this : nullptr
-    );
+    ));
 #if defined(_WIN32)
     ApplyWin32CustomTitleBarShadow(m_window, enabled);
 #endif
@@ -1468,7 +1467,7 @@ void SdlPlatformWindow::SetWindowCornerStyle(WindowCornerStyle style) noexcept {
     }
     ApplyWin32DwmAttr(m_window, 33u, pref);
 #else
-    (void)style;
+    keel::unused(style);
 #endif
 }
 
@@ -1482,7 +1481,7 @@ void SdlPlatformWindow::SetWindowBorderColor(keel::Optional<Color> color) noexce
     }
     ApplyWin32DwmAttr(m_window, 34u, ref);
 #else
-    (void)color;
+    keel::unused(color);
 #endif
 }
 
@@ -1618,7 +1617,7 @@ void SdlPlatformWindow::ShowFileDialogAsync(
     keel::Function<void(FileDialogResult)> onDone
 ) {
 #ifdef __EMSCRIPTEN__
-    (void)opts;
+    keel::unused(opts);
     if (onDone) {
         onDone(FileDialogResult{.accepted = false, .supported = false, .paths = {}});
     }
@@ -1643,7 +1642,7 @@ void SdlPlatformWindow::ShowFileDialogAsync(
 
 FileDialogResult SdlPlatformWindow::ShowFileDialog(const FileDialogOptions& opts) {
 #ifdef __EMSCRIPTEN__
-    (void)opts;
+    keel::unused(opts);
     return FileDialogResult{.accepted = false, .supported = false, .paths = {}};
 #else
     if (!m_window) {
