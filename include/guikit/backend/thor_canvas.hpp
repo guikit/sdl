@@ -232,7 +232,18 @@ private:
     bool m_gpuShadersEnabled{false};
     bool m_hasPendingPaints{false};
 
+    struct OwnedGpuShaderStrings {
+        keel::String shaderId;
+        keel::String glslEs2;
+        keel::String wgsl;
+        keel::String hlsl;
+        keel::String msl;
+    };
+
+    GpuShaderSource InternShaderSource(const GpuShaderSource& src);
+
     keel::Array<GpuShaderPassDesc> m_gpuPasses;
+    keel::Array<keel::UniquePtr<OwnedGpuShaderStrings>> m_ownedGpuShaders;
 
     struct RoundedClipEntry {
         Rect rect{};
