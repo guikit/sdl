@@ -1485,6 +1485,22 @@ void SdlPlatformWindow::SetWindowBorderColor(keel::Optional<Color> color) noexce
 #endif
 }
 
+bool SdlPlatformWindow::SupportsMultiWindow() const noexcept {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_TVOS)
+    return false;
+#else
+    return m_window != nullptr;
+#endif
+}
+
+bool SdlPlatformWindow::SupportsWindowClose() const noexcept {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_TVOS)
+    return false;
+#else
+    return m_window != nullptr;
+#endif
+}
+
 bool SdlPlatformWindow::SupportsFileDialogs() const noexcept {
 #ifdef __EMSCRIPTEN__
     return false;

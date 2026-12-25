@@ -92,6 +92,8 @@ public:
     void SetWindowCornerStyle(WindowCornerStyle style) noexcept override;
     void SetWindowBorderColor(keel::Optional<Color> color) noexcept override;
 
+    [[nodiscard]] bool SupportsMultiWindow() const noexcept override;
+    [[nodiscard]] bool SupportsWindowClose() const noexcept override;
     [[nodiscard]] bool SupportsFileDialogs() const noexcept override;
     FileDialogResult ShowFileDialog(const FileDialogOptions& opts) override;
     void ShowFileDialogAsync(
