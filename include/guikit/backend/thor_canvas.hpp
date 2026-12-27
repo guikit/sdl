@@ -157,6 +157,13 @@ public:
     bool CaptureRegion(Rect rect, keel::Array<keel::u32>& outPixels, keel::u32& outW, keel::u32& outH) override;
     bool RestoreRegion(Rect rect, PixelRef pixels) override;
     void TrimCaches() noexcept override;
+    [[nodiscard]] bool ReadPixelsRgba(
+        keel::u32 x,
+        keel::u32 y,
+        keel::u32 w,
+        keel::u32 h,
+        keel::MutArrayRef<keel::u32> outRgba
+    ) override;
 
     [[nodiscard]] keel::StringRef GetTextEngineName() const noexcept override;
     [[nodiscard]] bool SupportsFontHinting() const noexcept override;

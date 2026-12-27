@@ -246,6 +246,40 @@ void ThorCanvas::TrimCaches() noexcept {
 #endif
 }
 
+bool ThorCanvas::ReadPixelsRgba(
+    keel::u32 x,
+    keel::u32 y,
+    keel::u32 w,
+    keel::u32 h,
+    keel::MutArrayRef<keel::u32> outRgba
+) {
+    if (!m_targetBuffer || m_width == 0u || m_height == 0u || w == 0u || h == 0u) return false;
+    if (x >= m_width || y >= m_height) return false;
+    FlushCanvas();
+    const keel::u32 cw = keel::min(w, m_width - x);
+    const keel::u32 ch = keel::min(h, m_height - y);
+    if (outRgba.size() < keel::as<keel::usize>(cw) * keel::as<keel::usize>(ch)) return false;
+    const bool argb = (GetPixelFormat() == SurfacePixelFormat::ARGB8888_Premul);
+    for (keel::u32 row = 0u; row < ch; ++row) {
+        const keel::u32* src = m_targetBuffer + keel::as<keel::usize>(y + row) * m_stride + x;
+        keel::u32* dst = outRgba.data() + keel::as<keel::usize>(row) * cw;
+        for (keel::u32 col = 0u; col < cw; ++col) {
+            const keel::u32 px = src[col];
+            const keel::u32 a = (px >> 24u) & 0xFFu;
+            keel::u32 r = argb ? ((px >> 16u) & 0xFFu) : (px & 0xFFu);
+            keel::u32 g = (px >> 8u) & 0xFFu;
+            keel::u32 b = argb ? (px & 0xFFu) : ((px >> 16u) & 0xFFu);
+            if (a > 0u && a < 255u) {
+                r = keel::min<keel::u32>(255u, (r * 255u + (a >> 1u)) / a);
+                g = keel::min<keel::u32>(255u, (g * 255u + (a >> 1u)) / a);
+                b = keel::min<keel::u32>(255u, (b * 255u + (a >> 1u)) / a);
+            }
+            dst[col] = (a << 24u) | (b << 16u) | (g << 8u) | r;
+        }
+    }
+    return true;
+}
+
 keel::StringRef ThorCanvas::GetTextEngineName() const noexcept {
 #if GUIKIT_HAS_TEXT_RASTERIZER
     if (m_ftEngine && m_ftEngine->IsAvailable()) {
