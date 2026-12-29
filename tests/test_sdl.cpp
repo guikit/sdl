@@ -525,7 +525,7 @@ void TestThorCanvasGradientRoundRect() {
     canvas.Clear(Color(0, 0, 0, 255));
     const Gradient lr = Gradient::Linear(Color(240, 20, 20, 255), Color(20, 40, 240, 255), 90.0f);
     const Gradient bdr = Gradient::Linear(Color(255, 255, 255, 220), Color(80, 180, 255, 160), 135.0f);
-    canvas.DrawGradientRoundRect(Rect(10.0f, 10.0f, 140.0f, 28.0f), 6.0f, lr, Color::Transparent(), 1.5f, &bdr);
+    canvas.DrawGradientRoundRect(Rect(10.0f, 10.0f, 140.0f, 28.0f), 6.0f, lr, Color::Transparent(), 1.5f, bdr);
     const Gradient rad = Gradient::Radial(Color(30, 230, 120, 255), Color(20, 30, 80, 255));
     canvas.DrawGradientRoundRect(Rect(10.0f, 44.0f, 140.0f, 28.0f), 6.0f, rad, Color(255, 255, 255, 120), 1.0f);
     canvas.End();
